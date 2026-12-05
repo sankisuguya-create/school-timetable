@@ -1006,6 +1006,12 @@
     <span class="hint" id="ipStat"></span></div>
   <div id="ipWarn" class="tpwarn"></div>
   <div id="ipGrid" class="tpwrap"></div>
+  <!-- 取り込みの履歴。**1回の取り込みを1回で戻す**（js/impundo.js）。行事計画だけの口 -->
+  <div id="ipHistWrap" hidden>
+    <h3>取り込みの履歴（この年度）</h3>
+    <p class="hint">「取り消す」を押すと、入れる前に戻すコマを先に全部見せます。
+      入れたあとで手で直されたコマは戻しません。</p>
+    <div id="ipHist"></div></div>
   <div class="end"><button class="btn" data-close="impPlanDlg">やめる</button>
     <button class="btn go" id="ipGo" disabled>入れる</button></div>
 </div></dialog>
@@ -1214,6 +1220,7 @@
 /* @include js/impplan.js */
 /* @include js/imptally.js */
 /* @include js/impevent.js */
+/* @include js/impundo.js */
 /* @include js/compose.js */
 /* @include js/writecell.js */
 /* @include js/spmonth.js */

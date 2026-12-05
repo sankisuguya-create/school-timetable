@@ -92,6 +92,7 @@ function openImpPlan(kind){
   $("ipSheetRow").hidden  = tally;   /* 連携シートは行事計画だけの口 */
   $("ipTplRow").hidden    = !tally;   /* 雛形の出し方は連携シートに統合 */
   $("ipRead").hidden      = !tally;   /* 「読む」は時数表（マス目）だけの口 */
+  $("ipHistWrap").hidden  = tally;    /* 取り消しは行事計画だけの口（→ impundo.js） */
   $("ipTpl").textContent  = tally ? "今の週案を表に入れる" : "雛形を出す（コピー）";
   $("ipStat").textContent = "";
   $("ipWarn").innerHTML = "";
@@ -126,6 +127,7 @@ function openImpPlan(kind){
     impTallyTable(impTallyTemplate());
   }
   $("impPlanDlg").showModal();
+  if(!tally) impHistPaint();
 }
 
 function impPlanTemplate(){

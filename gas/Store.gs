@@ -1550,11 +1550,13 @@ const Store = (function(){
     if(weekFy_(ds) !== +year) return ds + " は " + year + "年度の週ではありません";
     const s = String(p.slot || "");
     if(!s || s.length > 60) return "時程が読めません";
-    /* 時程表のID・day・memo・memo:◯◯・trip:◯◯・tent:◯◯・wish:◯◯ だけが、
-       本体の行として出る。あてはまらない字は誰の面にも出ない */
+    /* 時程表のID・day・memo・memo:◯◯・trip:◯◯・tent:◯◯・wish:◯◯・imp:◯◯ だけが、
+       本体の行として出る。あてはまらない字は誰の面にも出ない
+       （imp: は取り込みの取り消しの記録 → src/js/impundo.js） */
     if(rank[s] === undefined && s !== DAY_SLOT_ && s !== "memo"
        && s.indexOf("memo:") !== 0 && s.indexOf(TRIP_SLOT_) !== 0
-       && s.indexOf("tent:") !== 0 && s.indexOf("wish:") !== 0)
+       && s.indexOf("tent:") !== 0 && s.indexOf("wish:") !== 0
+       && s.indexOf("imp:") !== 0)
       return "時程「" + s + "」は時程表にありません";
     if(p.layer === "grade" && !/^[1-9]$/.test(String(p.target || "")))
       return "対象（学年）が読めません";
