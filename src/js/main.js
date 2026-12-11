@@ -1093,9 +1093,9 @@ function wire(){
                  c.title, hits, put, () => {});
   });
   for(const id of ["pTitle", "pNote"]){
-    $(id).addEventListener("input", () => {
+    const f = $(id);
+    const onFld = () => {
       if(!selCell) return;
-      const f = $(id);
       typing = f;
       if(id === "pTitle"){
         const at = {d:selCell.d, s:selCell.s};
@@ -1113,7 +1113,13 @@ function wire(){
       }
       writeCell(selCell.d, selCell.s, {note:f.innerHTML});
       paintSheet(); typing = null;
-    });
+    };
+    if(id === "pTitle"){
+      f.addEventListener("input", ev => { if(!ev.isComposing) onFld(); });
+      f.addEventListener("compositionend", onFld);
+    }else{
+      f.addEventListener("input", onFld);
+    }
   }
   /* 時数名。**手で決めた1文字の控え。** 教科コードに無い行事名の頭文字が
      紛らわしいときだけ直す。打つたびではなく、書き終えて欄を離れたときに送る

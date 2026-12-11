@@ -349,6 +349,14 @@ function okToOverwrite(d, sid, to, yes, no, forCls){
   return false;
 }
 
+/* コマに反映された瞬間の手ごたえ。視線を紙面から逸らさずに「入った」と分かる */
+function flashCell(el){
+  if(!el) return;
+  el.classList.remove("flash");
+  void el.offsetWidth;
+  el.classList.add("flash");
+}
+
 function applyPalette(d, sid, v, e){
   /* 単元。**チップと同じ手つき**（引っぱって落とす／選んで押す）。
      何が起きるかは落とす先で決まる：起点の無い単元はここを起点に、
@@ -394,7 +402,8 @@ function applyPalette(d, sid, v, e){
     const had = view.kind === "special" ? ownCell(d, sid).layer === "special"
                                         : !!targetStore()[ck(d, sid)];
     writeCell(d, sid, {title:"", note:"", subject:null});
-    paintSheet(); selectCell(d, sid, e || cellAt(d, sid));
+    const el0 = e || cellAt(d, sid);
+    paintSheet(); selectCell(d, sid, el0); flashCell(el0);
     toast(had ? "このコマを" + viewName() + "から取り消した"
               : viewName() + "には、もともと入っていない");
     return;
@@ -416,7 +425,8 @@ function applyPalette(d, sid, v, e){
       return toast(escText(target) + " のこのコマは<b>授業なし</b>にしてある");
     okToOverwrite(d, sid, v, () => {
       writeCell(d, sid, {cls:v});
-      paintSheet(); selectCell(d, sid, e || cellAt(d, sid));
+      const el0 = e || cellAt(d, sid);
+      paintSheet(); selectCell(d, sid, el0); flashCell(el0);
       toast(escText(v) + " へ行く時間にした");
     }, undefined, target);
     return;
@@ -425,7 +435,8 @@ function applyPalette(d, sid, v, e){
   if(!sub) return;
   okToOverwrite(d, sid, sub.name, () => {
     writeCell(d, sid, {title:escText(sub.name), subject:sub.code});
-    paintSheet(); selectCell(d, sid, e || cellAt(d, sid));
+    const el0 = e || cellAt(d, sid);
+    paintSheet(); selectCell(d, sid, el0); flashCell(el0);
     toast(sub.name + " を入れた");
   });
 }
