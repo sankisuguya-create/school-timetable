@@ -1207,6 +1207,9 @@ ok("ロック中は、どこから入れても入らない",
    await p.locator(cell22 + " .t").innerText());
 ok("直に書き込もうとしても入らない",
    await p.evaluate(() => writeCell(1, "p3", {title:"だめ", subject:null})) === false);
+await p.locator("#sheet .cell[data-d='0'][data-s='p1']").click(); await p.waitForTimeout(150);
+ok("ロック中でもコマを選んで中身・リンクを見られる",
+   await p.evaluate(() => selCell && selCell.d === 0 && selCell.s === "p1") === true);
 
 /* ロックは画面ごと。ほかのクラスは直せる */
 await p.locator(".nav[data-act='gate']").click(); await p.waitForTimeout(200);

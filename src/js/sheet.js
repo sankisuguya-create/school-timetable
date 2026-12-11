@@ -242,25 +242,35 @@ function cellEl(d, s){
     }
     selectCell(d, s.id, e);
   };
+  /* ロック中は contenteditable=false で focus が当たらない。
+     クリックでも選べるようにして、読むこと（詳細・リンク・誰が入れたか）は止めない */
+  e.addEventListener("click", () => {
+    if(!selCell || selCell.d !== d || selCell.s !== s.id) focus();
+  });
   if(t) t.addEventListener("focus", focus);
   if(n) n.addEventListener("focus", focus);
 
-  if(t) t.addEventListener("input", () => {
-    /* 打ち始めた1打目で聞く。**「変更しない」なら打った字ごと元に戻す。** */
-    const put = () => {
-      typing = t;
-      const sub = SUB_BY_NAME[plain(t.innerHTML).trim()];
-      writeCell(d, s.id, {title:t.innerHTML, subject:sub ? sub.code : null});
-      paintSheet(e); fillPanel(); typing = null;
+  if(t){
+    const onTitle = () => {
+      /* 打ち始めた1打目で聞く。**「変更しない」なら打った字ごと元に戻す。** */
+      const put = () => {
+        typing = t;
+        const sub = SUB_BY_NAME[plain(t.innerHTML).trim()];
+        writeCell(d, s.id, {title:t.innerHTML, subject:sub ? sub.code : null});
+        paintSheet(e); fillPanel(); typing = null;
+      };
+      const undo = () => {
+        t.innerHTML = (cellFor(d, s.id).title || "");
+        typing = null; paintSheet(); fillPanel();
+      };
+      /* 専科の週では、打った字が「行き先のクラス」。潰す相手はその学級 */
+      okToOverwrite(d, s.id, plain(t.innerHTML), put, undo,
+                    view.kind === "special" ? normCls(plain(t.innerHTML)) : undefined);
     };
-    const undo = () => {
-      t.innerHTML = (cellFor(d, s.id).title || "");
-      typing = null; paintSheet(); fillPanel();
-    };
-    /* 専科の週では、打った字が「行き先のクラス」。潰す相手はその学級 */
-    okToOverwrite(d, s.id, plain(t.innerHTML), put, undo,
-                  view.kind === "special" ? normCls(plain(t.innerHTML)) : undefined);
-  });
+    /* IME変換中（未確定文字）に確認窓を出すと入力が壊れるため確定後に見る */
+    t.addEventListener("input", ev => { if(!ev.isComposing) onTitle(); });
+    t.addEventListener("compositionend", onTitle);
+  }
   if(n) n.addEventListener("input", () => {
     typing = n;
     writeCell(d, s.id, {note:n.innerHTML});
@@ -469,12 +479,17 @@ function paintCell(e, c, d, s, mine){
     /* **同じことを2か所に置かない。** 層そのものは左上の四角が言うので、
        右上の札は四角が言えないものだけを出す（重なり・誰が変えたか・2クラス） */
     let name = c.clash ? "！重なり" : (src ? "" : LAYER_NAME[c.layer]);
-    if(c.over && c.over.length) name = c.over.join("・") + " が変更";
+    let tip  = "";
+    if(c.over && c.over.length){
+      tip  = c.over.join("・") + " が変更";
+      name = c.over.length > 2 ? c.over.length + "クラス変更" : tip;
+    }
     /* 専科の面で、基本時間割が2クラス以上に当たったとき。**隠さずに言う。**
        「専科」シートの担当学年を書けば消える */
     if(c.multi) name = "！" + (c.nsp || 2) + "クラス";
     tag.hidden = !name;
     tag.textContent = name;
+    tag.title = tip;
   }
 
   /* ── 空き枠さがしの印 ────────────────────

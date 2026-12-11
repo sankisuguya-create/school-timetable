@@ -167,7 +167,7 @@ button,select,input,textarea{font:inherit;color:inherit}
    どこまでが1つの項目か分からなくなる */
 .nav{display:flex;align-items:center;gap:9px;width:100%;padding:8px 10px;border:0;
   border-radius:var(--r-sm);background:transparent;color:var(--tx);font-size:13.5px;
-  text-align:left;cursor:pointer;line-height:1.35}
+  text-align:left;cursor:pointer;line-height:1.35;transition:background .12s,color .12s}
 .nav>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .nav:hover{background:var(--hover)}
 .nav[aria-current=true]{background:var(--tint);color:var(--ink-link);font-weight:600}
@@ -237,8 +237,8 @@ button,select,input,textarea{font:inherit;color:inherit}
    左メニューの一番下、字も小さく、色も落としてある */
 .side .admin{display:flex;align-items:center;gap:6px;margin:6px 4px 2px;padding:6px 8px;
   background:none;border:0;border-radius:var(--r);font-size:11.5px;color:var(--tx-sub);
-  cursor:pointer;text-align:left;font-family:inherit}
-.side .admin:hover{background:var(--card);color:var(--tx)}
+  cursor:pointer;text-align:left;font-family:inherit;transition:background .12s,color .12s}
+.side .admin:hover{background:var(--hover);color:var(--tx)}
 
 /* 左の並びの「？」。**ふだんは薄く、触れると出てくる。**
    はじめの人には要るが、毎日使う人には毎日は要らない。
@@ -1019,10 +1019,10 @@ body.notl .cell:not(.trip) .t{padding-right:0}
 .tile.note{background:transparent;border:0;box-shadow:none;color:var(--tx-sub);
   font-size:12px;font-weight:400;display:flex;align-items:center;padding-left:4px}
 .tile.note:hover{transform:none;box-shadow:none}
-.tile{background:var(--sheet);color:var(--ink);border:1px solid var(--line);
+.tile{position:relative;background:var(--sheet);color:var(--ink);border:1px solid var(--line);
   border-radius:var(--r);padding:12px;font-size:15px;font-weight:600;cursor:pointer;
   font-variant-numeric:tabular-nums;box-shadow:0 1px 2px var(--shade);
-  transition:transform .1s,box-shadow .1s}
+  transition:transform .1s,box-shadow .1s,background .12s,border-color .12s}
 .tile:hover{transform:translateY(-1px);box-shadow:0 4px 12px var(--shade-2)}
 .tile.sp{background:var(--card);color:var(--tx-sub);font-weight:400;box-shadow:none;
   position:relative;padding-left:17px}
@@ -1037,6 +1037,8 @@ dialog{border:1px solid var(--line);border-radius:14px;padding:0;position:relati
   overflow:visible;margin:22px auto;
   max-width:min(96vw,920px);background:var(--card);color:var(--tx);
   box-shadow:0 24px 64px var(--shade-2)}
+dialog[open]{animation:dlgIn .16s ease-out}
+@keyframes dlgIn{from{opacity:0;transform:translateY(6px) scale(.98)}to{opacity:1;transform:none}}
 dialog::backdrop{background:rgba(20,28,38,.42)}
 /* 窓を閉じるところ。**窓枠の右上に置く。**
    下の隅に「閉じる」を置くと、そこまで読み進めないと閉じ方が見つからない。
@@ -1248,7 +1250,7 @@ table.tpttbl input[type=text]{width:100%;box-sizing:border-box}
   border:2px solid var(--line);border-top-color:var(--ink-link);
   animation:spin .7s linear infinite}
 @media (prefers-reduced-motion:reduce){
-  .spin,.waitspin,.tile.opening::after,.master.opening::after{animation:none}
+  .spin,.waitspin,.tile.opening::after,.master.opening::after,dialog[open],.toast{animation:none}
   .nav.ny::after{animation:none;opacity:.75}
   .app.busy-on::before{animation:none;background:var(--ink-link);background-size:100% 100%}
 }
@@ -1306,7 +1308,8 @@ table.grid2 select,table.grid2 input{padding:2px 5px;font-size:12px;min-width:6.
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;
   background:var(--tx);color:#fff;padding:10px 18px;border-radius:var(--r);
   font-size:13px;box-shadow:0 8px 28px var(--shade-2);max-width:min(74ch,90vw);
-  line-height:1.6}
+  line-height:1.6;animation:toastIn .16s ease-out}
+@keyframes toastIn{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}
 .toast b{color:#FFC9BC}
 
 
@@ -1889,7 +1892,10 @@ body.mob .mpaper,body.mob .gvpaper,body.mob .cvpaper{place-self:center}
 
 /* 授業なし（コマ1つ）。**題名の欄だけを消す。** 備考は残す
    （「学年行事のため」「自習」を書ける）。休みの日の斜め線と同じ描き方。 */
-.cell{position:relative}
+.cell{position:relative;transition:background .12s}
+.cell.flash{animation:cellFlash .32s ease-out}
+@keyframes cellFlash{0%{background:var(--tint)}100%{}}
+@media (prefers-reduced-motion:reduce){.cell.flash{animation:none}}
 .cell.nolesson .t{visibility:hidden}
 /* **持っている教科チップの強調**（pickSub）。その教科のコマだけが目立ち、
    ちがう教科のコマは薄くなる。刷るものではないので、印刷では出さない */
@@ -10054,25 +10060,35 @@ function cellEl(d, s){
     }
     selectCell(d, s.id, e);
   };
+  /* ロック中は contenteditable=false で focus が当たらない。
+     クリックでも選べるようにして、読むこと（詳細・リンク・誰が入れたか）は止めない */
+  e.addEventListener("click", () => {
+    if(!selCell || selCell.d !== d || selCell.s !== s.id) focus();
+  });
   if(t) t.addEventListener("focus", focus);
   if(n) n.addEventListener("focus", focus);
 
-  if(t) t.addEventListener("input", () => {
-    /* 打ち始めた1打目で聞く。**「変更しない」なら打った字ごと元に戻す。** */
-    const put = () => {
-      typing = t;
-      const sub = SUB_BY_NAME[plain(t.innerHTML).trim()];
-      writeCell(d, s.id, {title:t.innerHTML, subject:sub ? sub.code : null});
-      paintSheet(e); fillPanel(); typing = null;
+  if(t){
+    const onTitle = () => {
+      /* 打ち始めた1打目で聞く。**「変更しない」なら打った字ごと元に戻す。** */
+      const put = () => {
+        typing = t;
+        const sub = SUB_BY_NAME[plain(t.innerHTML).trim()];
+        writeCell(d, s.id, {title:t.innerHTML, subject:sub ? sub.code : null});
+        paintSheet(e); fillPanel(); typing = null;
+      };
+      const undo = () => {
+        t.innerHTML = (cellFor(d, s.id).title || "");
+        typing = null; paintSheet(); fillPanel();
+      };
+      /* 専科の週では、打った字が「行き先のクラス」。潰す相手はその学級 */
+      okToOverwrite(d, s.id, plain(t.innerHTML), put, undo,
+                    view.kind === "special" ? normCls(plain(t.innerHTML)) : undefined);
     };
-    const undo = () => {
-      t.innerHTML = (cellFor(d, s.id).title || "");
-      typing = null; paintSheet(); fillPanel();
-    };
-    /* 専科の週では、打った字が「行き先のクラス」。潰す相手はその学級 */
-    okToOverwrite(d, s.id, plain(t.innerHTML), put, undo,
-                  view.kind === "special" ? normCls(plain(t.innerHTML)) : undefined);
-  });
+    /* IME変換中（未確定文字）に確認窓を出すと入力が壊れるため確定後に見る */
+    t.addEventListener("input", ev => { if(!ev.isComposing) onTitle(); });
+    t.addEventListener("compositionend", onTitle);
+  }
   if(n) n.addEventListener("input", () => {
     typing = n;
     writeCell(d, s.id, {note:n.innerHTML});
@@ -10281,12 +10297,17 @@ function paintCell(e, c, d, s, mine){
     /* **同じことを2か所に置かない。** 層そのものは左上の四角が言うので、
        右上の札は四角が言えないものだけを出す（重なり・誰が変えたか・2クラス） */
     let name = c.clash ? "！重なり" : (src ? "" : LAYER_NAME[c.layer]);
-    if(c.over && c.over.length) name = c.over.join("・") + " が変更";
+    let tip  = "";
+    if(c.over && c.over.length){
+      tip  = c.over.join("・") + " が変更";
+      name = c.over.length > 2 ? c.over.length + "クラス変更" : tip;
+    }
     /* 専科の面で、基本時間割が2クラス以上に当たったとき。**隠さずに言う。**
        「専科」シートの担当学年を書けば消える */
     if(c.multi) name = "！" + (c.nsp || 2) + "クラス";
     tag.hidden = !name;
     tag.textContent = name;
+    tag.title = tip;
   }
 
   /* ── 空き枠さがしの印 ────────────────────
@@ -11587,6 +11608,14 @@ function okToOverwrite(d, sid, to, yes, no, forCls){
   return false;
 }
 
+/* コマに反映された瞬間の手ごたえ。視線を紙面から逸らさずに「入った」と分かる */
+function flashCell(el){
+  if(!el) return;
+  el.classList.remove("flash");
+  void el.offsetWidth;
+  el.classList.add("flash");
+}
+
 function applyPalette(d, sid, v, e){
   /* 単元。**チップと同じ手つき**（引っぱって落とす／選んで押す）。
      何が起きるかは落とす先で決まる：起点の無い単元はここを起点に、
@@ -11632,7 +11661,8 @@ function applyPalette(d, sid, v, e){
     const had = view.kind === "special" ? ownCell(d, sid).layer === "special"
                                         : !!targetStore()[ck(d, sid)];
     writeCell(d, sid, {title:"", note:"", subject:null});
-    paintSheet(); selectCell(d, sid, e || cellAt(d, sid));
+    const el0 = e || cellAt(d, sid);
+    paintSheet(); selectCell(d, sid, el0); flashCell(el0);
     toast(had ? "このコマを" + viewName() + "から取り消した"
               : viewName() + "には、もともと入っていない");
     return;
@@ -11654,7 +11684,8 @@ function applyPalette(d, sid, v, e){
       return toast(escText(target) + " のこのコマは<b>授業なし</b>にしてある");
     okToOverwrite(d, sid, v, () => {
       writeCell(d, sid, {cls:v});
-      paintSheet(); selectCell(d, sid, e || cellAt(d, sid));
+      const el0 = e || cellAt(d, sid);
+      paintSheet(); selectCell(d, sid, el0); flashCell(el0);
       toast(escText(v) + " へ行く時間にした");
     }, undefined, target);
     return;
@@ -11663,7 +11694,8 @@ function applyPalette(d, sid, v, e){
   if(!sub) return;
   okToOverwrite(d, sid, sub.name, () => {
     writeCell(d, sid, {title:escText(sub.name), subject:sub.code});
-    paintSheet(); selectCell(d, sid, e || cellAt(d, sid));
+    const el0 = e || cellAt(d, sid);
+    paintSheet(); selectCell(d, sid, el0); flashCell(el0);
     toast(sub.name + " を入れた");
   });
 }
@@ -17584,9 +17616,9 @@ function wire(){
                  c.title, hits, put, () => {});
   });
   for(const id of ["pTitle", "pNote"]){
-    $(id).addEventListener("input", () => {
+    const f = $(id);
+    const onFld = () => {
       if(!selCell) return;
-      const f = $(id);
       typing = f;
       if(id === "pTitle"){
         const at = {d:selCell.d, s:selCell.s};
@@ -17604,7 +17636,13 @@ function wire(){
       }
       writeCell(selCell.d, selCell.s, {note:f.innerHTML});
       paintSheet(); typing = null;
-    });
+    };
+    if(id === "pTitle"){
+      f.addEventListener("input", ev => { if(!ev.isComposing) onFld(); });
+      f.addEventListener("compositionend", onFld);
+    }else{
+      f.addEventListener("input", onFld);
+    }
   }
   /* 時数名。**手で決めた1文字の控え。** 教科コードに無い行事名の頭文字が
      紛らわしいときだけ直す。打つたびではなく、書き終えて欄を離れたときに送る
