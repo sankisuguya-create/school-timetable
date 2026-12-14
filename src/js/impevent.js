@@ -440,7 +440,10 @@ function impEvApply(rows, then){
 
 function impEvWrite(rows){
   const keep = monday;
-  let n = 0, skip = 0;
+  let n = 0, skip = 0, head = null;
+  /* **入れる前の中身を控える。** 1回の取り込みを1回で戻せるように
+     （→ impundo.js）。控えは書き替える直前に取る */
+  const rec = impRecStart();
   try{
     for(const r of rows){
       monday = mondayOf(r.dt);
@@ -454,6 +457,7 @@ function impEvWrite(rows){
       /* **書き替える前に、サーバの時刻を控える**（writeCell と同じ決まり） */
       const was  = (st[key] || {}).sat || 0;
       const wasT = plain((st[key] || {}).title);
+      const rk = impRecBefore(rec, monday, r.to.layer, r.to.target, d, r.slot, st[key]);
       const e = st[key] || {title:"", note:"", subject:null};
       e.title = escText(r.title);
       if(r.note) e.note = escText(r.note);
@@ -464,15 +468,17 @@ function impEvWrite(rows){
       e.at = Date.now();
       e.sat = was;
       st[key] = e;
+      impRecAfter(rec, rk, e);
       /* **どの週のコマかを渡す。** 渡さないと「いま開いている週」として
          送られ、別の週のコマを書き替えることになる */
       Backend.cellChanged(r.to.layer, r.to.target, d, r.slot, was,
                           {year:fy(), monday:wkKey()}, wasT);
       n++;
     }
+    head = impRecFinish(rec);
   } finally{ monday = keep; }
   save();
-  return {n, skip};
+  return {n, skip, head};
 }
 
 /* ── 連携シート ──────────────────────────────

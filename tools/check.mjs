@@ -3152,6 +3152,159 @@ const spmSwap = await p.evaluate(() => {
 ok("採用しなおすと、仮のぶんは残らない",
    spmSwap.tent === 0 && spmSwap.real > 0, spmSwap);
 
+console.log("\n■ 年間行事の取り込みを、1回で取り消す（impundo.js）");
+/* **入れたときのままのコマだけ戻す。** 入れたあとで直されたコマは残す。
+   入れる前に中身があったコマは、その中身（教科も）に戻す。空だったコマは空に戻す */
+const undo1 = await p.evaluate(() => {
+  const L = SLOTS.filter(s => s.kind === "lesson").map(s => s.id);
+  const keep = monday, mon = mondayOf(new Date(monday));
+  const wk = off => { monday = addDays(mon, off); const x = week(); monday = keep; return x; };
+  const g3 = () => wk(0).grade["3"] || (wk(0).grade["3"] = {});
+  g3()[ck(1, L[1])] = {title:"国語", note:"", subject:"国", by:"x", at:1};
+  const dt = n => addDays(mon, n);
+  const res = impEvWrite([
+    {dt: dt(2), slot: L[2], to:{layer:"school"}, title:"遠足"},
+    {dt: dt(1), slot: L[1], to:{layer:"grade", target:"3"}, title:"学年集会"},
+    {dt: dt(3), slot: L[0], to:{layer:"grade", target:"3"}, title:"身体測定"},
+    {dt: dt(8), slot: L[0], to:{layer:"school"}, title:"来週の行事"}]);
+  const o = {n: res.n, weeks: res.head && res.head.weeks.length,
+             wrote: plain(wk(0).school[ck(2, L[2])].title) + "/" + plain(g3()[ck(1, L[1])].title)
+                  + "/" + plain(wk(7).school[ck(1, L[0])].title)};
+  g3()[ck(3, L[0])].title = "手で直した";      /* 入れたあとで誰かが直した */
+  let hist = []; impHistory(h => hist = h);
+  const plan = impUndoPlan_(hist[0]);
+  o.back = plan.back.length; o.left = plan.left.length;
+  impUndoApply(plan);
+  o.empty  = wk(0).school[ck(2, L[2])] === undefined && wk(7).school[ck(1, L[0])] === undefined;
+  o.before = plain(g3()[ck(1, L[1])].title) + "/" + g3()[ck(1, L[1])].subject;
+  o.kept   = plain(g3()[ck(3, L[0])].title);
+  o.bodies = [0, 7].map(n => Object.keys(wk(n).school).filter(k => k.indexOf("imp:b:") >= 0).length);
+  impHistory(h => hist = h);
+  o.undone = !!(hist[0] && hist[0].undone);
+  delete g3()[ck(1, L[1])]; delete g3()[ck(3, L[0])];
+  return o;
+});
+ok("取り込みは記録を残す（2週にまたがる）", undo1.n === 4 && undo1.weeks === 2
+   && undo1.wrote === "遠足/学年集会/来週の行事", undo1);
+ok("戻すのは入れたままの3件、直された1件は残す", undo1.back === 3 && undo1.left === 1, undo1);
+ok("空だったコマは空に、中身があったコマは教科ごと元に戻る",
+   undo1.empty && undo1.before === "国語/国", undo1);
+ok("入れたあとで直されたコマは、直したまま", undo1.kept === "手で直した", undo1);
+ok("取り消したら中身の記録は消え、見出しは「取り消し済み」で残る",
+   undo1.bodies.join() === "0,0" && undo1.undone, undo1);
+
+/* **記録は軽く持つ。** 記録の行は全校層にあり、その週を開く全員が毎回読む。
+   入れたものは中身でなく指紋だけ。長い題名を入れても記録は伸びない */
+const undo2 = await p.evaluate(() => {
+  const L = SLOTS.filter(s => s.kind === "lesson").map(s => s.id);
+  const mon = mondayOf(new Date(monday)), big = "漢".repeat(1500);
+  const res = impEvWrite(["1","2","3","4","5","6"].map(g =>
+    ({dt: addDays(mon, 4), slot: L[3], to:{layer:"grade", target:g}, title: big})));
+  const keys = Object.keys(week().school).filter(k => k.indexOf("imp:b:" + res.head.id) >= 0);
+  const o = {parts: keys.length,
+             len: keys.reduce((n, k) => n + week().school[k].title.length, 0)};
+  const plan = impUndoPlan_(res.head);
+  o.back = plan.back.length;
+  impUndoApply(plan);
+  o.cleared = ["1","2","3","4","5","6"].every(g => !(week().grade[g] || {})[ck(4, L[3])]);
+  return o;
+});
+ok("入れたものの字は記録に持たない（1500字×6件でも記録は600字未満）",
+   undo2.parts === 1 && undo2.len < 600, undo2);
+ok("指紋だけでも、入れたままの6件を全部戻せる", undo2.back === 6 && undo2.cleared, undo2);
+
+/* **1マスに入りきらない日は分けて置く**（シートの1マスは5万字まで）。
+   長くなるのは「入れる前」の中身（戻す先なので中身ごと持つ） */
+const undo3 = await p.evaluate(() => {
+  const L = SLOTS.filter(s => s.kind === "lesson").map(s => s.id);
+  const mon = mondayOf(new Date(monday)), big = "前".repeat(1500), G = ["1","2","3","4","5","6"];
+  for(const g of G) (week().grade[g] || (week().grade[g] = {}))[ck(4, L[4])] =
+    {title: big + g, note:"", subject:null, by:"x", at:1};
+  const res = impEvWrite(G.map(g =>
+    ({dt: addDays(mon, 4), slot: L[4], to:{layer:"grade", target:g}, title:"行事"})));
+  const keys = Object.keys(week().school).filter(k => k.indexOf("imp:b:" + res.head.id) >= 0);
+  const o = {parts: keys.length,
+             max: Math.max(...keys.map(k => week().school[k].title.length))};
+  const plan = impUndoPlan_(res.head);
+  o.back = plan.back.length;
+  impUndoApply(plan);
+  o.restored = G.every(g => plain(week().grade[g][ck(4, L[4])].title) === big + g);
+  for(const g of G) delete week().grade[g][ck(4, L[4])];
+  return o;
+});
+ok("入れる前が大きい日は、1マス4万字以内に分けて置き、全部その中身に戻せる",
+   undo3.parts > 1 && undo3.max <= 40000 && undo3.back === 6 && undo3.restored, undo3);
+
+/* 中身が変わらなかったコマは記録しない・もう戻っているコマは数えない */
+const undo4 = await p.evaluate(() => {
+  const L = SLOTS.filter(s => s.kind === "lesson").map(s => s.id);
+  const mon = mondayOf(new Date(monday));
+  const sc = week().school;
+  const a = impEvWrite([{dt: addDays(mon, 1), slot: L[5], to:{layer:"school"}, title:"同じ行事"}]);
+  const b = impEvWrite([{dt: addDays(mon, 1), slot: L[5], to:{layer:"school"}, title:"同じ行事"}]);
+  const o = {first: a.head && a.head.n, second: b.head};
+  /* 2つ入れて、1つは手で消して（入れる前＝空に戻して）おく */
+  const c = impEvWrite([{dt: addDays(mon, 2), slot: L[5], to:{layer:"school"}, title:"消される"},
+                        {dt: addDays(mon, 3), slot: L[5], to:{layer:"school"}, title:"残る"}]);
+  delete sc[ck(2, L[5])];
+  const plan = impUndoPlan_(c.head);
+  o.back = plan.back.length; o.left = plan.left.length; o.done = plan.done.length;
+  impUndoApply(plan); impUndoApply(impUndoPlan_(a.head));
+  return o;
+});
+ok("中身が変わらない入れ直しは記録しない（戻すものが無い）",
+   undo4.first === 1 && undo4.second === null, undo4);
+ok("手で入れる前に戻したコマは、戻すにも残すにも数えない",
+   undo4.back === 1 && undo4.left === 0 && undo4.done === 1, undo4);
+
+/* 窓から：履歴に出て、押すと先に一覧を見せ、「戻す」で戻る */
+await p.evaluate(() => {
+  const L = SLOTS.filter(s => s.kind === "lesson").map(s => s.id);
+  impEvWrite([{dt: mondayOf(new Date(monday)), slot: L[4], to:{layer:"school"}, title:"窓の行事"}]);
+  openImpPlan("events");
+});
+await p.waitForTimeout(300);
+ok("取り込みの窓に履歴が出る（取り消せるのは1件）",
+   await p.locator("#ipHist button[data-imp]").count() === 1,
+   await p.locator("#ipHist").innerText());
+await p.locator("#ipHist button[data-imp]").first().click();
+await p.waitForTimeout(300);
+ok("押すと、戻すコマの一覧を先に見せる（既定は「やめる」）",
+   await p.locator("#okDlg").evaluate(d => d.open)
+   && (await p.locator("#okBody").innerText()).indexOf("窓の行事") >= 0
+   && await p.evaluate(() => document.activeElement && document.activeElement.id) === "okNo");
+await p.locator("#okYes").click();
+await p.waitForTimeout(300);
+ok("「戻す」で戻り、履歴は取り消し済みになる", await p.evaluate(() => {
+  const L = SLOTS.filter(s => s.kind === "lesson").map(s => s.id);
+  return week().school[ck(0, L[4])] === undefined;
+}) && await p.locator("#ipHist button[data-imp]").count() === 0);
+
+/* 全部が直されていたら、戻せるものが無い。**押しても何も起きない「戻す」は出さない** */
+await p.evaluate(() => {
+  const L = SLOTS.filter(s => s.kind === "lesson").map(s => s.id);
+  impEvWrite([{dt: mondayOf(new Date(monday)), slot: L[5], to:{layer:"school"}, title:"直される行事"}]);
+  week().school[ck(0, L[5])].title = "手で直した";
+  impHistPaint();
+});
+await p.waitForTimeout(300);
+await p.locator("#ipHist button[data-imp]").first().click();
+await p.waitForTimeout(300);
+ok("戻せるものが無いときは、知らせるだけ（「戻す」を出さない）",
+   await p.locator("#okDlg").evaluate(d => d.open)
+   && await p.locator("#okYes").isHidden()
+   && (await p.locator("#okBody").innerText()).indexOf("手で直した") >= 0,
+   await p.locator("#okBody").innerText());
+await p.locator("#okNo").click();
+await p.evaluate(() => askOk({title:"次の窓", lines:[], goLabel:"続ける"}));
+ok("次に開く窓には「続ける」が戻る", await p.locator("#okYes").isVisible());
+await p.locator("#okNo").click();
+await p.evaluate(() => {
+  const L = SLOTS.filter(s => s.kind === "lesson").map(s => s.id);
+  delete week().school[ck(0, L[5])];
+  $("impPlanDlg").close();
+});
+
 await p.evaluate(() => setCenter("week"));
 await p.waitForTimeout(200);
 await shut();
