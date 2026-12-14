@@ -1921,6 +1921,57 @@ ok("解いたことを知らせる",
    await p.locator("#toast").innerText());
 ok("解いたあとは、次の処理を受け付ける",
    await p.evaluate(() => Wait.guard()) === true);
+
+/* ⑦ **受付は押したボタンに、押した瞬間に。** 文は窓だけが持つ（→ wait.js）。
+   窓が出る前の 200ms に「押したのに何も起きない」を作らない */
+const mk = await p.evaluate(() => {
+  Wait.tune(200, 20000);
+  const b = $("ckGo"), has = () => b.getAttribute("aria-busy") === "true"
+    && b.querySelectorAll(":scope > .wmark.ldots").length === 1;
+  const o = {};
+  const a = Wait.begin("一つ目", false, b);
+  o.now = has();                                   /* 待たずに付く */
+  o.modal = $("wait").open;                        /* 窓はまだ出ない */
+  const c = Wait.begin("二つ目", false, b);
+  o.once = b.querySelectorAll(".wmark").length === 1;   /* 2つ待っても点は1つ */
+  Wait.end(a);
+  o.stillOn = has();                               /* 片方が残っていれば外さない */
+  Wait.end(c);
+  o.off = !b.hasAttribute("aria-busy") && !b.querySelector(".wmark");
+  o.label = b.textContent;                         /* ボタンの字は元のまま */
+  return o;
+});
+ok("押した瞬間に、押したボタンへ回る点が付く（窓より先）", mk.now && mk.modal === false, mk);
+ok("同じボタンで2つ待っても点は1つ・最後が終わるまで外さない",
+   mk.once && mk.stillOn && mk.off, mk);
+ok("点を外したあと、ボタンの字は元のまま", mk.label === "この年度を検査する", mk);
+const dogMk = await p.evaluate(() => new Promise(res => {
+  Wait.tune(20, 150);
+  const b = $("ckGo");
+  Wait.begin("返らない", false, b);
+  setTimeout(() => res(!b.hasAttribute("aria-busy") && !b.querySelector(".wmark")), 400);
+}));
+ok("番犬が解いたら、ボタンの点も外す（回り続けない）", dogMk === true);
+
+/* ⑧ 保存：ボタンの字は状態（保存中）。閉じると届かない、は窓だけが言う。
+   **⑥の止まった保存が残っているので、ボタンは押さない。** 保存中の状態を
+   その場で作って見て、元に戻す（後ろの検査に何も残さない） */
+const sv = await p.evaluate(() => new Promise(res => {
+  Wait.tune(20, 20000);
+  const keep = Object.assign({}, saveState);
+  saveState.busy = true; paintSave();
+  const w = Wait.begin("シートに保存しています", true);
+  setTimeout(() => {
+    const o = {btn: $("saveTxt").textContent, sub: $("saveSub").textContent,
+               modal: $("wait").open, modalSub: $("waitSub").textContent};
+    Wait.end(w); Object.assign(saveState, keep); paintSave();
+    res(o);
+  }, 120);
+}));
+ok("保存中は、ボタンの字が「保存中」になる（状態の置き場）", sv.btn.indexOf("保存中") === 0, sv);
+ok("「途中で閉じると送信されません」は窓だけに出る（2か所に並べない）",
+   sv.modal && sv.modalSub.indexOf("途中で閉じると送信されません") >= 0
+   && sv.sub.indexOf("途中で閉じると") < 0, sv);
 await p.evaluate(() => {
   Wait.tune(200, 20000); window.__hang = false; window.__slowWrite = 0;
 });

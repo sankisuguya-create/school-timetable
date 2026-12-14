@@ -591,8 +591,8 @@ function doExportTanpopo(){
   }
   /* 先に、書いたぶんをシートへ送る。送る前に出すと、出した紙と週案が食い違う */
   $("tpGo").disabled = true;
-  $("tpCount").innerHTML = "たんぽぽ時間割へ書いている" + WAIT_DOTS;
-  const w = Wait.begin("たんぽぽ時間割へ出しています", true);
+  $("tpCount").textContent = "";       /* 処理中の文は全面の窓だけ（→ wait.js） */
+  const w = Wait.begin("たんぽぽ時間割へ出しています", true, $("tpGo"));
   Backend.flush(saved => {
     if(!saved){
       Wait.end(w); $("tpGo").disabled = false;

@@ -533,6 +533,24 @@ ok("別の年度のコマは混ざらない", !w.home["3-3"]["0|p1"]);
 ok("別の年度は残っている",
    !!ev('Store.readWeek(2027, "2026-11-16")').home["3-3"]["0|p1"]);
 
+console.log("\n■ 取り込みの取り消しの記録（imp:）は全校層に置ける");
+/* 記録は時程表に無い名前（imp:h:◯◯・imp:b:◯◯:0）。**弾くと取り込みの記録が
+   シートに残らず、別の端末から取り消せない**（→ src/js/impundo.js） */
+(function(){
+  const rec = "%7B%22v%22%3A1%7D";
+  const r = ev(`Store.writeCells(2026, [
+    {date:"2026-11-16", slot:"imp:h:abc", layer:"school", target:"", title:"${rec}"},
+    {date:"2026-11-18", slot:"imp:b:abc:0", layer:"school", target:"", title:"${rec}"}])`);
+  ok("imp: の2行を書ける", r.count === 2 && !(r.invalid || []).length, r);
+  const w = ev('Store.readWeek(2026, "2026-11-16")');
+  ok("読むと字のまま戻る（見出しは月曜・中身は入れた日）",
+     (w.school["0|imp:h:abc"] || {}).title === rec
+     && (w.school["2|imp:b:abc:0"] || {}).title === rec, Object.keys(w.school));
+  const bad = ev(`Store.writeCells(2026, [
+    {date:"2026-11-16", slot:"impx", layer:"school", target:"", title:"x"}])`);
+  ok("似た名前（impx）は今までどおり弾く", bad.count === 0 && bad.invalid.length === 1, bad);
+})();
+
 console.log("\n■ 同じコマを書き直しても行は増えない");
 const before = rowsOf("週案 3-3").length;
 const partial = ev(`Store.writeCells(2026, [

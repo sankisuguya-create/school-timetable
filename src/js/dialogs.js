@@ -24,6 +24,8 @@ function askOk(o){
   $("okBody").innerHTML = (o.lines || []).map(x => "<p>" + x + "</p>").join("");
   $("okNo").textContent  = o.noLabel || "やめる";
   $("okYes").textContent = o.goLabel || "続ける";
+  /* goLabel:null ＝ 知らせるだけの窓。**押しても何も起きない「続ける」を出さない** */
+  $("okYes").hidden = o.goLabel === null;
   $("okDlg").showModal();
   $("okNo").focus();                 /* **既定は「やめる」。** */
 }

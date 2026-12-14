@@ -92,6 +92,7 @@ function openImpPlan(kind){
   $("ipSheetRow").hidden  = tally;   /* 連携シートは行事計画だけの口 */
   $("ipTplRow").hidden    = !tally;   /* 雛形の出し方は連携シートに統合 */
   $("ipRead").hidden      = !tally;   /* 「読む」は時数表（マス目）だけの口 */
+  $("ipHistWrap").hidden  = tally;    /* 取り消しは行事計画だけの口（→ impundo.js） */
   $("ipTpl").textContent  = tally ? "今の週案を表に入れる" : "雛形を出す（コピー）";
   $("ipStat").textContent = "";
   $("ipWarn").innerHTML = "";
@@ -126,6 +127,7 @@ function openImpPlan(kind){
     impTallyTable(impTallyTemplate());
   }
   $("impPlanDlg").showModal();
+  if(!tally) impHistPaint();
 }
 
 function impPlanTemplate(){
@@ -213,7 +215,9 @@ function impPlanGo(){
     $("impPlanDlg").close();
     toast("<b>" + r.n + "件</b>を入れた"
         + (r.skip ? "（" + r.skip + "件は入れられなかった）" : "")
-        + (impSkip.size ? "（" + impSkip.size + "件は除いた）" : ""));
+        + (impSkip.size ? "（" + impSkip.size + "件は除いた）" : "")
+        /* **戻し方を、入れた直後に言う。** 戻したくなるのは、紙を見たこの時 */
+        + (r.head ? "。戻すときは、設定の「年間行事からコマを作る」の下の「取り込みの履歴」から1回で戻せます" : ""));
     if(typeof redrawCenter === "function") redrawCenter(true);
   };
   if(impPlanKind === "tally")

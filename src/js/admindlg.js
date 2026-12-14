@@ -295,8 +295,8 @@ function drawCheck(r){
 function runCheck(){
   if(!Wait.guard()) return;
   $("ckGo").disabled = true;
-  setMsg($("ckStat"), "検査しています…");
-  const w = Wait.begin("この年度を検査しています");
+  $("ckStat").textContent = "";        /* 処理中の文は全面の窓だけ（→ wait.js） */
+  const w = Wait.begin("この年度を検査しています", false, $("ckGo"));
   Backend.checkYear(
     r => { Wait.end(w); $("ckGo").disabled = false; drawCheck(r); },
     why => { Wait.end(w); $("ckGo").disabled = false; $("ckStat").textContent = why; });
@@ -329,9 +329,9 @@ function arYear(){ return +$("arYear").value || fy() - 1; }
 function arRunCount(){
   if(!Wait.guard()) return;
   const y = arYear();
-  setMsg($("arStat"), "数えています…");
+  $("arStat").textContent = "";        /* 処理中の文は全面の窓だけ（→ wait.js） */
   $("arStep2").hidden = true; $("arStep4").hidden = true; arChecked = null;
-  const w = Wait.begin(y + "年度を数えています");
+  const w = Wait.begin(y + "年度を数えています", false, $("arCount"));
   Backend.archiveCount(y, r => {
     Wait.end(w);
     const done = r.done;
@@ -364,9 +364,9 @@ function arRunVerify(){
   if(!Wait.guard()) return;
   const y = arYear(), url = $("arUrl").value.trim();
   if(!url) return void ($("arWhy").textContent = "保管先のURLを貼る");
-  setMsg($("arWhy"), "照合しています…");
+  $("arWhy").textContent = "";         /* 処理中の文は全面の窓だけ（→ wait.js） */
   $("arStep4").hidden = true; arChecked = null;
-  const w = Wait.begin("保管先と照合しています");
+  const w = Wait.begin("保管先と照合しています", false, $("arVerify"));
   Backend.archiveVerify(y, url, r => {
     Wait.end(w);
     if(!r.ok){
@@ -389,8 +389,8 @@ function arRunPurge(){
   if(!arChecked) return;
   const typed = $("arTyped").value.trim();
   $("arGo").disabled = true;
-  setMsg($("arWhy"), "消しています…");
-  const w = Wait.begin("本体から消しています", true);
+  $("arWhy").textContent = "";         /* 処理中の文は全面の窓だけ（→ wait.js） */
+  const w = Wait.begin("本体から消しています", true, $("arGo"));
   Backend.archivePurge(arChecked.year, arChecked.url, typed, r => {
     Wait.end(w);
     $("arWhy").innerHTML = "<b>" + r.year + "年度を保管した。</b>"

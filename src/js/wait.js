@@ -15,11 +15,25 @@
 
    ・200ms 待ってから出す。すぐ終わる処理でちらつかせない
    ・**遮断は押した瞬間から効く。** 出ていない 200ms のあいだは guard() が受ける
-   ・20秒返らなければ自分で解いて知らせる。掴んだまま固まらせない */
+   ・20秒返らなければ自分で解いて知らせる。掴んだまま固まらせない
+
+   **処理中の文は、この窓だけが持つ。**（→ - の principles/operation-feel.md 3.2）
+   押したボタンの横の欄に「検査しています…」と書くと、200ms 後に窓が出たとき
+   同じことを言う文が窓の後ろに透けて、2か所に出る。だから呼ぶ側は文を書かない。
+
+   その代わり、押したボタン（from）を渡せば、**押した瞬間に**そのボタンへ
+   回る点（.ldots）を付け、終わったら外す。答える問いが違う2つを分けて置く：
+     ボタンの点  ＝ 受付「押せた」。0.1秒以内に、押した部品そのものに出す
+     全面の窓    ＝ 何をしているか・閉じると届かないこと。待ちが続くときだけ出す
+   窓が出る前の 200ms も、窓が番犬で解かれたあとも、点がボタンに残るので
+   「押したのに何も起きない」時間を作らない（番犬が解くときは点も外す）。
+
+   例外：保存ボタンは、ボタンの字そのものが保存の状態（保存ずみ・保存（3））の
+   置き場なので、送るあいだは字を「保存中」にする（→ main.js paintSave）。 */
 const Wait = (() => {
   let DELAY = 200;            /* これより短い処理では出さない */
   let DOG   = 20000;          /* 返らない処理を、いつまでも掴ませない */
-  const live  = new Map();    /* id -> {text, shown, show, dog, sending} */
+  const live  = new Map();    /* id -> {text, shown, show, dog, sending, from} */
   let seq = 0, wired = false;
 
   /* 送っている最中か。**1つでもシートへ送っているなら小見出しに警告を出す。**
@@ -60,16 +74,35 @@ const Wait = (() => {
     }
   }
 
+  /* 押したボタンの受付の印。**同じボタンで2つ待っていれば、最後の1つが
+     終わるまで外さない** */
+  const MARK = "wmark";
+  function mark(el){
+    if(!el || !el.isConnected) return;
+    el.setAttribute("aria-busy", "true");
+    if(!el.querySelector(":scope > ." + MARK))
+      el.insertAdjacentHTML("beforeend",
+        "<span class='ldots " + MARK + "' aria-hidden='true'></span>");
+  }
+  function unmark(el){
+    if(!el) return;
+    for(const w of live.values()) if(w.from === el) return;
+    el.removeAttribute("aria-busy");
+    for(const x of el.querySelectorAll(":scope > ." + MARK)) x.remove();
+  }
+
   /* 始める。**返ってきた札を必ず end() に渡す。**
      シートへ送る処理は sending=true を渡す ── 小見出しに
-     「途中で閉じると送信されません」が出る（読むだけの処理は出さない） */
-  function begin(text, send){
+     「途中で閉じると送信されません」が出る（読むだけの処理は出さない）。
+     from ＝ 押したボタン。渡すと、押した瞬間からそのボタンに点が回る */
+  function begin(text, send, from){
     const id = ++seq;
     const w = {text:text || "処理しています", shown:false, show:0, dog:0,
-               sending:!!send};
+               sending:!!send, from: from || null};
+    mark(w.from);
     w.show = setTimeout(() => { w.shown = true; paint(); }, DELAY);
     w.dog  = setTimeout(() => {
-      live.delete(id); clearTimeout(w.show); paint();
+      live.delete(id); clearTimeout(w.show); unmark(w.from); paint();
       toast("<b>返事がありません</b>　" + escText(w.text)
           + "が20秒たっても終わらなかった。回線を確かめて、もう一度押す");
     }, DOG);
@@ -82,6 +115,7 @@ const Wait = (() => {
     if(!w) return;
     clearTimeout(w.show); clearTimeout(w.dog);
     live.delete(id);
+    unmark(w.from);
     paint();
   }
 
