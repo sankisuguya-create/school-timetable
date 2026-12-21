@@ -24,6 +24,7 @@ let SLOTS = [
   {id:"p6",  name:"6",     kind:"lesson", time:"14:20〜15:05",tally:"6校時"},
   {id:"after",name:"放課後", kind:"note",   time:""}
 ];
+const MORNING = "am2";       /* 朝学習の行。時程シートで名前を変えても id は同じ */
 let SLOT_BY_ID = Object.fromEntries(SLOTS.map(s => [s.id, s]));
 
 /* short = 時数集計表に入れる1文字。

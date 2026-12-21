@@ -1065,7 +1065,7 @@ a.btn{color:inherit;text-decoration:none}
 .nytx p{margin:2px 0 0;font-size:13px;line-height:1.5}
 .nytx p.hint{font-size:12px}
 .nyit .btn{flex:none;min-width:10.5em}
-.nyit .btn[data-skip]{min-width:0}
+.nyit .btn[data-skip],.nyit .btn[data-later]{min-width:0}
 .nyit.wait .nytx{color:var(--tx-sub)}
 .nyflow .end .btn{min-width:16em}
 

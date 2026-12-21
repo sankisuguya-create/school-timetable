@@ -80,7 +80,9 @@ function nyGot(r){
   nySt = r;
   const arc = r.items.find(x => x.key === "arc");
   if(arc && arc.act && arc.level !== "wait") nyRows = arc.rows;
-  if(!nyStage) nyStage = (r.items.find(x => x.key === r.next) || {stage:"open"}).stage;
+  /* 後で入れると決めたものしか残っていなければ、その段から開く（入れに来た人） */
+  if(!nyStage) nyStage = (r.items.find(x => x.key === r.next)
+                       || r.items.find(x => x.level === "later") || {stage:"open"}).stage;
   nyPaint();
   paintNewYear(r);
 }
@@ -99,7 +101,7 @@ const NY_ACT = {
   ab:      ["起点を直す",         () => openAbDlg()],
   plan:    ["週案シートを作る",   () => makePlanSheets()]
 };
-const NY_MARK = {ok:"✓", ng:"・", wait:"－", skip:"✓"};
+const NY_MARK = {ok:"✓", ng:"・", wait:"－", later:"－", skip:"✓"};
 
 function nyPaint(){
   const r = nySt, st = r ? r.stages : [];
@@ -128,6 +130,8 @@ function nyPaint(){
     b.onclick = () => { if(Wait.guard()) Backend.readyYear(NY_ACT[b.dataset.a][1]); };
   for(const b of $("nyOut").querySelectorAll("[data-skip]"))
     b.onclick = () => nyTick("skip." + b.dataset.skip, b.dataset.on === "1");
+  for(const b of $("nyOut").querySelectorAll("[data-later]"))
+    b.onclick = () => nyTick("later." + b.dataset.later, true);
   nyPaintNext(!!now);
 }
 function nyItem(x, now){
@@ -139,10 +143,13 @@ function nyItem(x, now){
     + "<div class='nytx'><b data-help='ny_" + x.key + "'>" + escText(x.label) + "</b>"
     + "<p>" + escText(x.state)
     + (x.level === "skip" ? "（「" + escText(x.skip) + "」と決めた" + (x.by ? "・" + escText(whoName(x.by)) : "") + "）" : "")
+    + (x.level === "later" ? "（後で入れる" + (x.by ? "・" + escText(whoName(x.by)) : "") + "）" : "")
     + "</p>" + (x.detail && x.level !== "skip" ? "<p class='hint'>" + escText(x.detail) + "</p>" : "") + "</div>"
     + (x.skip && x.level !== "wait" && x.level !== "ok"
        ? "<button class='btn" + (look ? " go" : "") + "' data-skip='" + x.key + "' data-on='" + (x.level === "skip" ? 0 : 1) + "'>"
          + (x.level === "skip" ? "決め直す" : escText(x.skip)) + "</button>" : "")
+    + (x.canLater && x.level === "ng"
+       ? "<button class='btn' data-later='" + x.key + "'>後で入れる</button>" : "")
     + "<button class='btn" + (now && !look ? " go" : "") + "' data-a='" + x.act + "'"
     + (off ? " disabled" : "") + ">" + act[0] + "</button></div>";
 }

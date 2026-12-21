@@ -1196,7 +1196,7 @@ a.btn{color:inherit;text-decoration:none}
 .nytx p{margin:2px 0 0;font-size:13px;line-height:1.5}
 .nytx p.hint{font-size:12px}
 .nyit .btn{flex:none;min-width:10.5em}
-.nyit .btn[data-skip]{min-width:0}
+.nyit .btn[data-skip],.nyit .btn[data-later]{min-width:0}
 .nyit.wait .nytx{color:var(--tx-sub)}
 .nyflow .end .btn{min-width:16em}
 
@@ -3040,7 +3040,6 @@ body.mob .mpaper,body.mob .gvpaper,body.mob .cvpaper{place-self:center}
     <div class="seg"><button id="bvA" aria-pressed="true">A週</button><button id="bvB">B週</button></div>
     <button class="btn" id="baseCopy">A週をB週へ写す</button>
     <button class="btn" id="basePrev">前年度から写す</button>
-    <button class="btn" id="basePrevAll">空のクラス全部へ、前年度から写す</button>
     <button class="btn" id="baseImp">表から取り込む</button></div>
   <!-- 変える範囲。**直す前に選ぶ。** 既定は「今週以降のみ」。
        「今年度全体」は過ぎた週の紙・時数・たんぽぽまで変える -->
@@ -3579,7 +3578,7 @@ body.mob .mpaper,body.mob .gvpaper,body.mob .cvpaper{place-self:center}
 /* 版と日付。**ここの値は build.py が VERSION の中身に差し替える。**
    src を直接ブラウザで開いたときだけ dev のまま見える。
    直すのは VERSION のほう（版を上げるのは人の手。ビルド日は埋めない）。 */
-let APP_VERSION = "1.41.0";
+let APP_VERSION = "1.41.1";
 let BUILD_DATE  = "2026-12-22";
 
 /* 時程。行を固定しない（学校ごとに違う）。
@@ -3599,6 +3598,7 @@ let SLOTS = [
   {id:"p6",  name:"6",     kind:"lesson", time:"14:20〜15:05",tally:"6校時"},
   {id:"after",name:"放課後", kind:"note",   time:""}
 ];
+const MORNING = "am2";       /* 朝学習の行。時程シートで名前を変えても id は同じ */
 let SLOT_BY_ID = Object.fromEntries(SLOTS.map(s => [s.id, s]));
 
 /* short = 時数集計表に入れる1文字。
@@ -6298,7 +6298,18 @@ function applyFixed(res){
     /* **基本時間割の窓で選んだ範囲で入れる**（今年度全体／今週以降のみ）。
        送るのは最後にまとめて1回 */
     const got = res.classes[cls];
-    baseEdit(cls, t => { t.A = clone(got.A || {}); t.B = clone(got.B || {}); }, false);
+    baseEdit(cls, t => {
+      for(const v of ["A", "B"]){
+        /* **表に朝学習の列は無い。** 入れてあった朝学習は残し、無ければ国語を置く */
+        const old = t[v] || {}, now = clone(got[v] || {});
+        for(let d = 0; d < WEEKDAYS; d++){
+          const k = ck(d, MORNING);
+          if(old[k] && !now[k]) now[k] = clone(old[k]);
+        }
+        baseMorning(now);
+        t[v] = now;
+      }
+    }, false);
     done.push(cls);
   }
   /* **窓が開いているあいだは下書きに入る。** 送るのは窓の
@@ -8006,6 +8017,9 @@ function baseSetAt(cls, monISO){
 }
 
 function baseCell(cls, d, s){
+  /* **休みの日の朝学習に、基本時間割の字を出さない。** 1〜6は斜め線で隠れるが、
+     朝学習の欄は残るので、既定の国語が休みの日に出てしまう。手で書いた字は出る */
+  if(s === MORNING && isDayOff(d)) return null;
   const v = (((baseSetAt(cls, wkKey()) || {})[week().variant]) || {})[ck(d, s)];
   if(!v) return null;
   return {title:escText(v.title || ""), note:"", subject:v.subject || null, layer:"base", at:0};
@@ -8641,7 +8655,7 @@ const isDayOff     = d => dayForm(d) === "off";
 const isDaySpecial = d => dayForm(d) === "special";
 /* その日に、この校時の欄が紙に出るか。
    特別校時の日は朝学習の欄が無い（その分だけ下が上へ詰まる） */
-const slotShown = (d, s) => !(isDaySpecial(d) && s.id === "am2");
+const slotShown = (d, s) => !(isDaySpecial(d) && s.id === MORNING);
 
 function setDayForm(d, form){
   if(typeof isLocked === "function" && isLocked()) return false;
@@ -15727,6 +15741,8 @@ const HELP = {
        "いつでも直せます。向こうのファイルは消えません。"]},
   ny_base: {t:"基本時間割",
     b:["担任が週を開いたとき、初めに出るのがこれです。空だと白い紙が出ます。",
+       "「後で入れる」にすると、先の段へ進めます。入れるまで残りに数えます。"
+       + "この画面から入れれば、後からでも第1週の分から出ます。",
        "いつでも直せます。前の年度の基本時間割は変わりません。"]},
   ny_events: {t:"年間行事計画表",
     b:["入れると、その日の見出しに行事名が出ます。",
@@ -15826,7 +15842,8 @@ const HELP = {
        "<b>「今週以降のみ変更」（既定）</b>は、開いている週から先だけが変わります。"
        + "<b>「今年度全体を変更」</b>は、過ぎた週の紙と時数も変わります。",
        "提出ずみの週で、たんぽぽへ渡る字が変わったら「変未」に戻ります。",
-       "A週・B週の2種類を持てます。表ごと貼って取り込めます。"]},
+       "A週・B週の2種類を持てます。表ごと貼って取り込めます。",
+       "空のクラスに入れると、朝学習には国語が入ります。違う日だけ直してください。"]},
   roster: {t:"学級編成",
     b:["<b>ここで決めたものが入口の表になります。</b>"]},
   paper: {t:"用紙・印刷",
@@ -16178,6 +16195,17 @@ function baseCompact(c){
   }
   if(keep.length) st.baseFrom[c] = keep; else delete st.baseFrom[c];
 }
+const baseCount = bank => Object.keys(bank || {}).length;
+/* 朝学習の既定は国語。**朝学習が1日も入っていない週にだけ、5日ぶん置く。**
+   コマが1つも無い週には置かない（朝学習だけの週は「入れた」ことにならない） */
+function baseMorning(bank, rest){
+  const s = SUB_BY_CODE.kokugo, days = [0, 1, 2, 3, 4].slice(0, WEEKDAYS);
+  if(!s || !SLOT_BY_ID[MORNING] || !baseCount(bank)) return;
+  /* rest ＝ 入っている日は残し、空いている日だけに置く */
+  if(!rest && days.some(d => bank[ck(d, MORNING)])) return;
+  for(const d of days)
+    if(!bank[ck(d, MORNING)]) bank[ck(d, MORNING)] = {title:s.name, subject:s.code};
+}
 /* 基本時間割を直す入口。**直す・版を片づける・提出を戻す・保存 を1本で。**
    下書きのあいだは本体を触らず、直したクラスだけ覚える ──
    本体へ入れて送るのは applyBaseDraft_（保存して閉じる／入れて閉じる）。
@@ -16186,7 +16214,13 @@ function baseCompact(c){
 function baseEdit(c, fn, send){
   const before = bsDraft ? null
     : {base: clone(Y().base[c] || {}), from: clone(baseVersions(c))};
-  for(const t of baseTargets(c)) fn(t);
+  for(const t of baseTargets(c)){
+    const was = ["A", "B"].filter(v => baseCount(t[v]));
+    fn(t);
+    /* **空だった週に初めて入ったときだけ、朝学習に国語を置く。**
+       後から空にしたものを、直すたびに戻さない */
+    for(const v of ["A", "B"]) if(was.indexOf(v) < 0) baseMorning(t[v]);
+  }
   baseCompact(c);
   if(bsDraft){ bsDirtyCls.add(c); paintBaseSave(); return; }
   baseMarkTp(c, before);
@@ -16277,10 +16311,20 @@ function drawBaseGrid(){
   }
   $("baseGrid").innerHTML = rows.join("") + "</table>";
 
-  const put = (k, cell) => baseEdit(c, t => {
-    const b = t[baseVar] || (t[baseVar] = {});
-    if(cell) b[k] = clone(cell); else delete b[k];
-  });
+  const put = (k, cell) => {
+    const first = cell && !baseCount(bank);
+    baseEdit(c, t => {
+      const b = t[baseVar] || (t[baseVar] = {});
+      if(cell) b[k] = clone(cell); else delete b[k];
+      /* 初めに打ったのが朝学習の1日でも、ほかの日には国語を置く */
+      if(first) baseMorning(b, true);
+    });
+    if(first){                       /* 置いた国語を、その場で見せる */
+      drawBaseGrid();
+      const e = $("baseGrid").querySelector("[data-k='" + k + "']");
+      if(e) e.focus();
+    }
+  };
   for(const e of $("baseGrid").querySelectorAll("select")) e.onchange = () => {
     const s = SUB_BY_CODE[e.value];
     e.dataset.subject = s ? s.code : "";
@@ -16288,7 +16332,9 @@ function drawBaseGrid(){
     paintBaseScope(c);
   };
   for(const e of $("baseGrid").querySelectorAll("input")) e.onchange = () => {
-    put(e.dataset.k, e.value.trim() ? {title:e.value.trim(), subject:null} : null);
+    /* 朝学習は時数に数えるので、教科の名前なら教科として持つ（ほかの休みの行は字だけ） */
+    const t = e.value.trim(), am = e.dataset.k.split("|")[1] === MORNING;
+    put(e.dataset.k, t ? {title:t, subject:am && SUB_BY_NAME[t] ? SUB_BY_NAME[t].code : null} : null);
     paintBaseScope(c);
   };
   $("bvA").setAttribute("aria-pressed", String(baseVar === "A"));
@@ -16946,7 +16992,9 @@ function nyGot(r){
   nySt = r;
   const arc = r.items.find(x => x.key === "arc");
   if(arc && arc.act && arc.level !== "wait") nyRows = arc.rows;
-  if(!nyStage) nyStage = (r.items.find(x => x.key === r.next) || {stage:"open"}).stage;
+  /* 後で入れると決めたものしか残っていなければ、その段から開く（入れに来た人） */
+  if(!nyStage) nyStage = (r.items.find(x => x.key === r.next)
+                       || r.items.find(x => x.level === "later") || {stage:"open"}).stage;
   nyPaint();
   paintNewYear(r);
 }
@@ -16965,7 +17013,7 @@ const NY_ACT = {
   ab:      ["起点を直す",         () => openAbDlg()],
   plan:    ["週案シートを作る",   () => makePlanSheets()]
 };
-const NY_MARK = {ok:"✓", ng:"・", wait:"－", skip:"✓"};
+const NY_MARK = {ok:"✓", ng:"・", wait:"－", later:"－", skip:"✓"};
 
 function nyPaint(){
   const r = nySt, st = r ? r.stages : [];
@@ -16994,6 +17042,8 @@ function nyPaint(){
     b.onclick = () => { if(Wait.guard()) Backend.readyYear(NY_ACT[b.dataset.a][1]); };
   for(const b of $("nyOut").querySelectorAll("[data-skip]"))
     b.onclick = () => nyTick("skip." + b.dataset.skip, b.dataset.on === "1");
+  for(const b of $("nyOut").querySelectorAll("[data-later]"))
+    b.onclick = () => nyTick("later." + b.dataset.later, true);
   nyPaintNext(!!now);
 }
 function nyItem(x, now){
@@ -17005,10 +17055,13 @@ function nyItem(x, now){
     + "<div class='nytx'><b data-help='ny_" + x.key + "'>" + escText(x.label) + "</b>"
     + "<p>" + escText(x.state)
     + (x.level === "skip" ? "（「" + escText(x.skip) + "」と決めた" + (x.by ? "・" + escText(whoName(x.by)) : "") + "）" : "")
+    + (x.level === "later" ? "（後で入れる" + (x.by ? "・" + escText(whoName(x.by)) : "") + "）" : "")
     + "</p>" + (x.detail && x.level !== "skip" ? "<p class='hint'>" + escText(x.detail) + "</p>" : "") + "</div>"
     + (x.skip && x.level !== "wait" && x.level !== "ok"
        ? "<button class='btn" + (look ? " go" : "") + "' data-skip='" + x.key + "' data-on='" + (x.level === "skip" ? 0 : 1) + "'>"
          + (x.level === "skip" ? "決め直す" : escText(x.skip)) + "</button>" : "")
+    + (x.canLater && x.level === "ng"
+       ? "<button class='btn' data-later='" + x.key + "'>後で入れる</button>" : "")
     + "<button class='btn" + (now && !look ? " go" : "") + "' data-a='" + x.act + "'"
     + (off ? " disabled" : "") + ">" + act[0] + "</button></div>";
 }
@@ -18021,30 +18074,14 @@ function wire(){
     baseVar = "B"; drawBaseGrid();
     toast(escText(c) + " のA週をB週へ写した。違うところだけ直す");
   });
-  /* 前年度に途中から改めた版があれば、**いちばん後の版**（年度末の時間割）を写す */
-  const prevBase = (prev, c) => prev
-    && (((prev.baseFrom || {})[c] || []).slice(-1)[0] || (prev.base || {})[c]);
-  const putPrev = (c, pv) =>
-    baseEdit(c, t => { t.A = clone(pv.A || {}); t.B = clone(pv.B || {}); });
   on("basePrev","click", () => Backend.ensurePrevYear(prev => {
-    const c = $("baseCls").value, pv = prevBase(prev, c);
+    const c = $("baseCls").value;
+    /* 前年度に途中から改めた版があれば、**いちばん後の版**（年度末の時間割）を写す */
+    const pv = prev && ((prev.baseFrom || {})[c] || []).slice(-1)[0] || (prev && prev.base[c]);
     if(!pv) return toast("前年度に " + escText(c) + " の基本時間割が無い");
-    putPrev(c, pv);
+    baseEdit(c, t => { t.A = clone(pv.A || {}); t.B = clone(pv.B || {}); });
     drawBaseGrid();
     toast("前年度の " + escText(c) + " を写した");
-  }));
-  /* **空のクラスだけに、まとめて写す。** 1組ずつだと、20組で20回選び直すことになる。
-     1コマでも入っているクラスには触らない */
-  on("basePrevAll","click", () => Backend.ensurePrevYear(prev => {
-    const n = k => Object.keys(k || {}).length;
-    const cs = allClasses().filter(c => {
-      const now = (bsDraft ? bsDraft.base : Y().base)[c] || {}, pv = prevBase(prev, c);
-      return !n(now.A) && !n(now.B) && pv && (n(pv.A) || n(pv.B));
-    });
-    if(!cs.length) return toast("写せるクラスが無い（空のクラスが無いか、前年度の時間割が無い）");
-    for(const c of cs) putPrev(c, prevBase(prev, c));
-    drawBaseGrid();
-    toast("空だった " + cs.length + "組に、前年度の基本時間割を写した");
   }));
   /* 窓を閉じたら紙を組み直す。**ボタンではなく窓の close に付ける。**
      ✕ で閉じても、Esc で閉じても、同じことが起きないと直したものが紙に出ない */
@@ -18594,8 +18631,10 @@ function start(){
 function seedBase(){
   const res = fixedBuiltin(), B = Y().base;
   for(const cls of res.order)
-    if(allClasses().indexOf(cls) >= 0)
+    if(allClasses().indexOf(cls) >= 0){
       B[cls] = {A:clone(res.classes[cls].A), B:clone(res.classes[cls].B)};
+      baseMorning(B[cls].A); baseMorning(B[cls].B);
+    }
 }
 
 start();

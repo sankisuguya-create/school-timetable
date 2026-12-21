@@ -2146,8 +2146,9 @@ const Store = (function(){
        roster  学級編成の窓で「この形で決める」を押した。前年と同じ形でも押す
                （行があるだけでは、確かめて決めたのか、写しただけかが分からない）
        skip.*  「今年は使わない」「このままでよい」と人が決めた。
-               **未設定のものは残りに数える。外せるのは、こう決めたときだけ** */
-  const MARKS = ["roster", "skip.tanpopo", "skip.base", "skip.events", "skip.variant"];
+               **未設定のものは残りに数える。外せるのは、こう決めたときだけ**
+       later.* 「後で入れる」。次の一手からは外すが、**残りには数えたまま**（忘れないため） */
+  const MARKS = ["roster", "skip.tanpopo", "skip.base", "skip.events", "skip.variant", "later.base"];
 
   function ticks(year){
     const out = {};
@@ -2324,9 +2325,10 @@ const Store = (function(){
        ok    できている
        ng    残っている（人がやることがある）
        wait  まだ始められない。state に、いつ・何が済むと始められるかを書く
+       later 後で入れると決めた。先へ進めるが、入れるまで残りに数える
        skip  人が「今年は使わない」「このままでよい」と決めた
 
-     **残り（left）は ng と wait の数。** 前は「見て置く」を数えていなかったので、
+     **残り（left）は ng と wait と later の数。** 前は「見て置く」を数えていなかったので、
      行事表もたんぽぽも空のまま「全部できています」と出ていた。
 
      **段どうしは止め合わない。** 新しい年度の編成は前の年度の行に触らない
@@ -2354,6 +2356,10 @@ const Store = (function(){
       const t = tk["skip." + key];
       if(o.skip && level === "ng" && t && t.on){
         o.level = "skip"; o.by = t.by; o.at = t.at;
+      }
+      const l = tk["later." + key];
+      if(o.canLater && o.level === "ng" && l && l.on){
+        o.level = "later"; o.by = l.by; o.at = l.at;
       }
       items.push(o);
       return o;
@@ -2404,7 +2410,9 @@ const Store = (function(){
           : noB.length ? "B週が空のクラスが" + noB.length + "組" : cls.length + "組ぶん",
         {act:"base",
          detail: bwarn.length ? bwarn.slice(0, 2).join(" ／ ") : names(noA.length ? noA : noB),
-         skip: !bwarn.length && !noA.length && noB.length ? "B週は空のまま使う" : ""});
+         skip: !bwarn.length && !noA.length && noB.length ? "B週は空のまま使う" : "",
+         /* 時間割が固まる前に4月を始める年がある。**読めない行は後回しにさせない** */
+         canLater: !bwarn.length});
 
     /* 4 行事・A週B週 */
     let ev = null;
@@ -2440,10 +2448,11 @@ const Store = (function(){
       const mine = items.filter(function(x){ return x.stage === a[0]; });
       const ng = mine.filter(function(x){ return x.level === "ng"; }).length;
       const wt = mine.filter(function(x){ return x.level === "wait"; }).length;
-      return {key:a[0], label:a[1], left: ng + wt,
-              state: ng + wt ? (a[0] === "arc" && wt ? mdw_(start) + "から" : "残り " + (ng + wt)) : "済み"};
+      const lt = mine.filter(function(x){ return x.level === "later"; }).length;
+      return {key:a[0], label:a[1], left: ng + wt + lt,
+              state: lt && !ng && !wt ? "後で入れる" : ng + wt ? (a[0] === "arc" && wt ? mdw_(start) + "から" : "残り " + (ng + wt + lt)) : "済み"};
     });
-    const left = items.filter(function(x){ return x.level === "ng" || x.level === "wait"; }).length;
+    const left = items.filter(function(x){ return x.level !== "ok" && x.level !== "skip"; }).length;
     const next = items.filter(function(x){ return x.level === "ng"; })[0] || null;
     /* **使い始める前の年度には、知らせを出さない。**
        もう走っている年度に「準備が未了」と出しても、やることは無いのに

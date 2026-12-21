@@ -659,30 +659,14 @@ function wire(){
     baseVar = "B"; drawBaseGrid();
     toast(escText(c) + " のA週をB週へ写した。違うところだけ直す");
   });
-  /* 前年度に途中から改めた版があれば、**いちばん後の版**（年度末の時間割）を写す */
-  const prevBase = (prev, c) => prev
-    && (((prev.baseFrom || {})[c] || []).slice(-1)[0] || (prev.base || {})[c]);
-  const putPrev = (c, pv) =>
-    baseEdit(c, t => { t.A = clone(pv.A || {}); t.B = clone(pv.B || {}); });
   on("basePrev","click", () => Backend.ensurePrevYear(prev => {
-    const c = $("baseCls").value, pv = prevBase(prev, c);
+    const c = $("baseCls").value;
+    /* 前年度に途中から改めた版があれば、**いちばん後の版**（年度末の時間割）を写す */
+    const pv = prev && ((prev.baseFrom || {})[c] || []).slice(-1)[0] || (prev && prev.base[c]);
     if(!pv) return toast("前年度に " + escText(c) + " の基本時間割が無い");
-    putPrev(c, pv);
+    baseEdit(c, t => { t.A = clone(pv.A || {}); t.B = clone(pv.B || {}); });
     drawBaseGrid();
     toast("前年度の " + escText(c) + " を写した");
-  }));
-  /* **空のクラスだけに、まとめて写す。** 1組ずつだと、20組で20回選び直すことになる。
-     1コマでも入っているクラスには触らない */
-  on("basePrevAll","click", () => Backend.ensurePrevYear(prev => {
-    const n = k => Object.keys(k || {}).length;
-    const cs = allClasses().filter(c => {
-      const now = (bsDraft ? bsDraft.base : Y().base)[c] || {}, pv = prevBase(prev, c);
-      return !n(now.A) && !n(now.B) && pv && (n(pv.A) || n(pv.B));
-    });
-    if(!cs.length) return toast("写せるクラスが無い（空のクラスが無いか、前年度の時間割が無い）");
-    for(const c of cs) putPrev(c, prevBase(prev, c));
-    drawBaseGrid();
-    toast("空だった " + cs.length + "組に、前年度の基本時間割を写した");
   }));
   /* 窓を閉じたら紙を組み直す。**ボタンではなく窓の close に付ける。**
      ✕ で閉じても、Esc で閉じても、同じことが起きないと直したものが紙に出ない */
@@ -1232,8 +1216,10 @@ function start(){
 function seedBase(){
   const res = fixedBuiltin(), B = Y().base;
   for(const cls of res.order)
-    if(allClasses().indexOf(cls) >= 0)
+    if(allClasses().indexOf(cls) >= 0){
       B[cls] = {A:clone(res.classes[cls].A), B:clone(res.classes[cls].B)};
+      baseMorning(B[cls].A); baseMorning(B[cls].B);
+    }
 }
 
 start();

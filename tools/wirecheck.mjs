@@ -65,12 +65,14 @@ await p.addInitScript(() => {
     it("arc", "arc", (y - 1) + "年度の週案を保管する", true, "arc");
     it("roster", "form", "クラス・専科・第1週の月曜", !!window.__nyRoster, "roster");
     it("tanpopo", "form", "たんぽぽの交流級", false, "tanpopo", "今年は使わない");
-    it("base", "base", "基本時間割（A週・B週）", true, "base");
+    it("base", "base", "基本時間割（A週・B週）", !window.__nyNoBase, "base");
+    if(window.__nyNoBase) Object.assign(items[items.length - 1],
+      {canLater:true, level: T["later.base"] ? "later" : "ng"});
     it("events", "events", "年間行事計画表", !!window.__nyEvents, "events", "今年は使わない");
     it("variant", "events", "A週・B週", true, "ab");
     it("plan", "open", "クラスごとの週案シート", !!window.__nyPlan, "plan");
     if(!window.__nyRoster) Object.assign(items[items.length - 1], {level:"wait", state:"クラスを決めると作れる"});
-    const no = x => x.level === "ng" || x.level === "wait";
+    const no = x => x.level !== "ok" && x.level !== "skip";
     const stages = [["arc", "前年度の保管"], ["form", "クラス・専科"], ["base", "基本時間割"],
                     ["events", "行事・A/B週"], ["open", "確かめる"]].map(a => {
       const n = items.filter(x => x.stage === a[0] && no(x)).length;
@@ -1798,6 +1800,19 @@ ok("ぜんぶ済むと、左メニューの知らせが消える",
 ok("済んだことを言い、最後の一手は第1週を開いて見ること",
    (await p.locator("#nyStat").innerText()) === "全部済んだ"
    && (await ny()).go.join() === "4/6の週を開いて見る", await ny());
+/* 基本時間割は後でも入れられる。**先へ進めるが、知らせは残る** */
+await p.evaluate(() => { window.__nyNoBase = true; loadNewYear(); }); await p.waitForTimeout(400);
+await p.locator("#nySteps button").nth(2).click(); await p.waitForTimeout(200);
+await p.locator("[data-later=base]").click(); await p.waitForTimeout(500);
+ok("後で入れると決めたことを、サーバへ記録する",
+   (await lastCall("apiTickYearSetup")).args[1] === "later.base", await lastCall("apiTickYearSetup"));
+n1 = await ny();
+ok("段に残らず、次の段へ進める", n1.go.join() === "次へ：5 確かめる" && n1.pos === n0.pos, n1);
+ok("左メニューの知らせは残る", await p.locator("#navNewYear").isVisible() === true);
+ok("後で入れるにしても、入れるボタンは押せる", await p.locator("[data-a=base]").isEnabled() === true);
+await p.evaluate(() => { nyStart(); }); await p.waitForTimeout(500);
+ok("次に開くと、後で入れると決めた段から始まる", (await ny()).cur === 3, await ny());
+await p.evaluate(() => { window.__nyNoBase = false; loadNewYear(); }); await p.waitForTimeout(400);
 /* 準備のために移した週から、開く前の週へ戻す */
 const wk0 = await p.evaluate(() => iso(nyBack));
 await p.locator("#nyDlg .dlgx").click(); await p.waitForTimeout(400);

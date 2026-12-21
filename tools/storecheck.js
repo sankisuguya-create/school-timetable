@@ -2024,17 +2024,25 @@ console.log("\n■ 新年度の準備は、5つの段で返す");
   ok("決め直すと、残りに戻る", at(s, "tanpopo").level === "ng" && s.left === left, s.left);
   tick("skip.tanpopo", true);
 
+  /* 基本時間割は後でも入れられる。**先へは進めるが、残りには数えたまま** */
+  const l0 = get("2027-04-06", 0);
+  s = ev(`Store.tickYearSetup(${y}, "later.base", true, "2027-04-06", 0)`);
+  ok("後で入れると決めると、次の一手から外れる",
+     l0.next === "base" && at(s, "base").level === "later" && s.next === "events", [l0.next, s.next]);
+  ok("後で入れるものも、残りに数える（忘れない）", s.left === l0.left && !s.done, [l0.left, s.left]);
+  ok("段の1行に「後で入れる」と出る", s.stages[2].state === "後で入れる", s.stages[2]);
   const bank = {"0|p1":{title:"国語", subject:"kokugo"}};
   const put = o => ev(`Store.writeBaseAll(${y}, ${JSON.stringify(o)})`);
   s = tick("skip.base", true);
-  ok("A週が空のクラスは、外せない", at(s, "base").level === "ng" && !at(s, "base").skip, at(s, "base"));
+  ok("A週が空のクラスは、外せない", at(s, "base").level !== "skip" && !at(s, "base").skip, at(s, "base"));
   tick("skip.base", false);
   put({"1-1":{A:bank}, "1-2":{A:bank}, "2-1":{A:bank}});
   s = get("2027-04-06");
   ok("B週だけが空なら、空のまま使うと決められる",
-     at(s, "base").level === "ng" && !!at(s, "base").skip, at(s, "base"));
+     !!at(s, "base").skip && at(tick("skip.base", true), "base").level === "skip", at(s, "base"));
+  tick("skip.base", false);
   put({"1-1":{A:bank, B:bank}, "1-2":{A:bank, B:bank}, "2-1":{A:bank, B:bank}});
-  ok("両方入れば済み", at(get("2027-04-06"), "base").level === "ok");
+  ok("後で入れると決めてあっても、入れば済み", at(get("2027-04-06"), "base").level === "ok");
 
   s = get("2027-04-06");
   ok("行事表がまだなら、A週・B週の確かめは待つ",

@@ -1018,6 +1018,42 @@ ok("起点「2026/9/14」「２０２６－０９－１４」は 2026-09-14 に�
      return out.join();
    }) === "2026-09-14,2026-09-14");
 
+console.log("\n■ 基本時間割の朝学習は、国語を既定にする");
+const am = await p.evaluate(() => {
+  const keepY = JSON.stringify(db.years[String(fy())]), keepD = bsDraft, keepS = baseScope, c = "3-1", Yr = Y(), out = {};
+  baseScope = "year";
+  const row = bank => [0, 1, 2, 3, 4].map(d => ((bank || {})[d + "|am2"] || {}).title || "－").join("");
+  const put = (o, fn) => { bsDraft = {base: o, baseFrom: {}}; bsBefore = {base:{}, baseFrom:{}};
+    baseEdit(c, fn); return bsDraft.base[c]; };
+  const sub = {title:"算数", subject:"sansu"};
+  out.first = row(put({}, t => { t.A = {"0|p1":sub}; }).A);
+  out.none  = row(put({}, t => { t.A = {"0|p1":sub}; }).B);
+  out.had   = row(put({[c]:{A:{"0|p1":sub}}}, t => { t.A["0|p2"] = sub; }).A);
+  out.own   = row(put({}, t => { t.A = {"0|p1":sub, "1|am2":{title:"読書", subject:null}}; }).A);
+  bsDraft = {base:{[c]:{A:{"0|p1":sub, "2|am2":{title:"読書", subject:null}}, B:{"0|p1":sub}}}, baseFrom:{}};
+  applyFixed(fixedBuiltin());
+  out.impA = row(bsDraft.base[c].A); out.impB = row(bsDraft.base[c].B);
+  bsDraft = null;
+  /* 休みの日には出さない。手で書いた字は出す */
+  Yr.base[c] = {A:{"3|am2":{title:"国語", subject:"kokugo"}}, B:{"3|am2":{title:"国語", subject:"kokugo"}}};
+  delete (Yr.baseFrom || {})[c];
+  const w = week(), k = ck(3, "am2"), t = () => plain(compose(c, 3, "am2").title);
+  delete w.school[ck(3, DAY_SLOT)]; delete (w.home[c] || {})[k]; delete w.school[k]; delete (w.grade["3"] || {})[k];
+  out.on = t();
+  w.school[ck(3, DAY_SLOT)] = {title:"休み", note:"", subject:null, at:1};
+  out.off = t();
+  (w.home[c] || (w.home[c] = {}))[k] = {title:"登校日の話", note:"", subject:null, at:2};
+  out.hand = t();
+  db.years[String(fy())] = JSON.parse(keepY); bsDraft = keepD; baseScope = keepS;
+  return out;
+});
+ok("空のクラスに初めて入れると、5日とも国語", am.first === "国語国語国語国語国語", am);
+ok("コマの無い週（B週）には置かない", am.none === "－－－－－", am);
+ok("もう入っているクラスは、直しても勝手に足さない", am.had === "－－－－－", am);
+ok("朝学習のある時間割を写すと、写したとおり", am.own === "－読書－－－", am);
+ok("表の取り込みは、前の朝学習を残し、無ければ国語", am.impA === "－－読書－－" && am.impB === "国語国語国語国語国語", am);
+ok("休みの日には出さず、手で書いた字は出す", am.on === "国語" && am.off === "" && am.hand === "登校日の話", am);
+
 console.log("\n■ 固定時間割の取り込み");
 await p.locator(".nav[data-act='gate']").click(); await p.waitForTimeout(200);
 await p.locator(".tile[data-c='3-1']").click(); await p.waitForTimeout(300);
