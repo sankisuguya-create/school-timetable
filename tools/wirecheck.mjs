@@ -1084,16 +1084,17 @@ ok("送れないまま控えができている", await p.evaluate(() =>
 /* **開き直したときの送り直しが失敗する形。** ここが前は控えを消していた。
    立ち上がりの1回で送り直し、失敗しても消していたので、そのあと週を
    読み直した時点で、閉じる直前に書いたコマが永久に消えていた。 */
-/* **この1回の立ち上がりだけ失敗させる。** addInitScript は外せないので、
-   印を localStorage に置いて、読んだ側がその場で消す */
-await p.addInitScript(() => {
-  if(localStorage.getItem("wirecheck/failBoot") === "1"){
-    window.__failWrite = true;
-    localStorage.removeItem("wirecheck/failBoot");
-  }
-});
-await p.evaluate(() => localStorage.setItem("wirecheck/failBoot", "1"));
+/* **この1回の立ち上がりだけ失敗させる。** 差し込んで、開き直したら外す
+   （addInitScript は外せないので、CDP で入れる）。
+   **差し込みの中で localStorage に触らない。** 触ると、直前の書き込みが
+   開き直しで失われることがある（空の頁でも100回中13回。触らなければ0回）。
+   前はここで印を localStorage から読んでいて、以後の検査が毎回違う所で落ちた。 */
+const cdp = await p.context().newCDPSession(p);
+const failBoot = await cdp.send("Page.addScriptToEvaluateOnNewDocument",
+  {source:"window.__failWrite = true;"});
 await p.reload();
+await cdp.send("Page.removeScriptToEvaluateOnNewDocument", {identifier:failBoot.identifier});
+await cdp.detach();
 await p.waitForTimeout(1500);
 const kept = await p.evaluate(() =>
   JSON.parse(window.__pendingJson() || "null"));
@@ -2978,7 +2979,12 @@ await p.locator("#ipGo").click(); await p.waitForTimeout(400);
 /* **押す前に、当たる範囲を言う**（ほかの先生の紙に出るため） */
 ok("全校・学年へ入れる前に、範囲を言って聞く", await p.evaluate(() =>
    $("okDlg") && $("okDlg").open) === true);
-await p.locator("#okYes").click(); await p.waitForTimeout(2000); await closeDlgs();
+await p.locator("#okYes").click(); await p.waitForTimeout(2000);
+await p.evaluate(() => { const e = document.querySelector(".ipstep[aria-current]");
+  window.__ipStep = $("impPlanDlg").open && e ? e.id.slice(-1) : ""; });
+await closeDlgs();
+ok("入れた後は、取り消す段が出る（窓を閉じない）", await p.evaluate(() => window.__ipStep) === "3",
+   await p.evaluate(() => window.__ipStep));
 ok("全校の層に入る", await p.evaluate(() => {
      const w = Y().weeks[iso(monday)], les = SLOTS.filter(s => s.kind === "lesson");
      return plain(((w.school || {})[ck(2, les[1].id)] || {}).title || "") === "避難訓練";

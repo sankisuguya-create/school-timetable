@@ -579,6 +579,7 @@ function wire(){
   for(const b of document.querySelectorAll("[data-act]"))
     b.addEventListener("click", () => {
       const a = b.dataset.act;
+      if(b.getAttribute("aria-disabled") === "true") return;   /* → gate.js paintHeader */
       if(a === "gate")    return showGate();
       if(a === "open")    return lastTarget ? openView(lastTarget) : showGate();
       if(a === "base")    return openBaseDlg();
@@ -974,6 +975,11 @@ function wire(){
   on("ipSheetRead", "click", impSheetRead);
   on("ipRead", "click", impPlanRead);
   on("ipGo",   "click", impPlanGo);
+  /* 行事計画の段階の入口。**連携シートのタブ・窓から戻ったら、貼ったかを見直す** */
+  for(const i of [1, 2, 3]) on("ipStep" + i, "click", () => impFlowGo(i));
+  /* close は遅れて届く。閉じてすぐ開き直していたら、新しいほうを消さない */
+  on("impPlanDlg", "close", () => { if(!$("impPlanDlg").open) impFlowEnd(); });
+  addEventListener("focus", impFlowBack);
 
   /* 固定時間割の取り込み */
   for(const b of $("impSrc").querySelectorAll("button"))

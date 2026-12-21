@@ -6,9 +6,10 @@
   "scripts": {
     "build": "python3 build.py",
     "check:state": "node tools/statecheck.mjs",
+    "check:flow": "node tools/flowcheck.mjs",
     "check:domain": "node tools/domaincheck.js",
     "check:core": "python3 build.py --check && node tools/domaincheck.js && node tools/startupcheck.cjs && node tools/savecheck.cjs && node tools/domcheck.cjs && node tools/storecheck.js && node tools/gatecheck.js && node tools/apicheck.js",
-    "check": "npm run check:core && node tools/statecheck.mjs && node tools/check.mjs && node tools/wirecheck.mjs",
+    "check": "npm run check:core && node tools/statecheck.mjs && node tools/check.mjs && node tools/wirecheck.mjs && node tools/flowcheck.mjs",
     "test": "npm run check"
   },
   "devDependencies": {

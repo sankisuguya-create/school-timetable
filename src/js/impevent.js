@@ -211,14 +211,17 @@ function impDocLines(text){
   const lines = [];                /* {anchs, chunks, pg} */
   let headPos = [];                /* 「行事計画（児童）」見出しの列位置 */
   const pages = [];                /* [{months:[{m,pos}]}] 見開きごとの月の見出し */
-  let curPage = -1, year = 0;
+  let curPage = -1, year = 0, calYear = false;
   const dayRe = new RegExp(IMP_DOC_DAY.source, "g");
 
   for(const ln of raw){
     if(!ln.trim()) continue;
     const t = ln.normalize("NFKC");
-    const ym = t.match(/(\d{4})\s*年度?/) || t.match(/令和\s*(\d+)年度?/);
-    if(ym) year = ym[1].length === 4 ? +ym[1] : 2018 + +ym[1];
+    const ym = t.match(/(\d{4})\s*年(度?)/) || t.match(/令和\s*(\d+)\s*年(度?)/);
+    if(ym){
+      year = ym[1].length === 4 ? +ym[1] : 2018 + +ym[1];
+      calYear = !ym[2];              /* 「2027年1月」は暦の年、「2026年度」は年度 */
+    }
     /* 「◯月行事計画」は、その先の紙が全部その月の印（月ごとの計画表） */
     const ml = t.match(/(\d{1,2})\s*月\s*行事計画/);
     if(ml){ pages.push({months:[{m:+ml[1], pos:0}]}); curPage = pages.length - 1; }
@@ -327,7 +330,7 @@ function impDocLines(text){
       }
     }
   }
-  return {days, cols, childCols, pages, year};
+  return {days, cols, childCols, pages, year, calYear};
 }
 
 /* 月を引く。**その日の字が属する頁の月見出し**から、欄の分を取る。
@@ -354,12 +357,17 @@ function impDocRead(text){
   if(!L.days.length)
     return {warn:"<b>日にちと曜日の並びが見つかりません。</b>"};
   const year = L.year || fy();
+  /* **1〜3月は、年度の翌年。** 年の字が無いとき・「◯年度」のときに
+     そのまま当てると、前の年度の1〜3月に入る。
+     「2027年1月」のように暦の年で書いてあり、4月以後の月が無ければその年のまま */
+  const only13 = L.pages.every(pg => pg.months.every(x => x.m <= 3));
+  const yearOf = m => m <= 3 && !(L.calYear && only13) ? year + 1 : year;
   const rows = [], bad = [], map = {};
   let daysHit = 0, sunday = 0, monthBad = 0;
   for(const d of L.days){
     const m = impDocMonth(L, d);
     if(!m){ monthBad++; continue; }   /* 月が決められない日の字 */
-    const dt = new Date(year, m - 1, d.d);
+    const dt = new Date(yearOf(m), m - 1, d.d);
     if(dt.getMonth() !== m - 1){ bad.push(m + "月" + d.d + "日：日付が変"); continue; }
     if((dt.getDay() + 6) % 7 >= DAYS){ sunday++; continue; }  /* 日曜は紙に無い */
     if(!d.text) continue;
@@ -406,7 +414,7 @@ function impDocRead(text){
   const headInfo = "<b>読んだ形：</b>"
     + (L.pages.length === 1 && L.pages[0].months.length === 1
         ? L.pages[0].months[0].m + "月行事計画"
-        : year + "年の年間行事計画")
+        : year + "年度の年間行事計画")
     + "　" + daysHit + "日ぶん";
   let warn = headInfo;
   if(!rows.length)
@@ -426,13 +434,8 @@ function impDocRead(text){
    なので、既にある行を書こうとしていると見なされて競合で止まる
    （→ gas/Domain.gs expectedVersionMatches）。 */
 function impEvApply(rows, then){
-  const byFy = {};
-  for(const r of rows){
-    const mon = mondayOf(r.dt);
-    (byFy[fyOf(mon)] || (byFy[fyOf(mon)] = {}))[iso(mon)] = true;
-  }
   const w = Wait.begin("入れる先の週を読んでいます");
-  readByFy(byFy, () => {
+  readByFy(impWeeksOf(rows), () => {
     Wait.end(w);
     then(impEvWrite(rows));
   });
@@ -491,25 +494,20 @@ function impSheetOpen(){
   Backend.eventSheetEnsure(r => {
     Wait.end(w);
     if(r && r.url) window.open(r.url, "_blank");
-    if(r && r.fresh)
-      $("ipStat").textContent =
-        "連携シートを作りました。行事計画を貼ってから「連携シートから読む」を押します";
+    /* 作ったばかりなら空。前からあるなら中身を見る */
+    if(impFlowOn()) r && r.fresh ? impFlowSheet("") : impSheetPeek();
   }, e => { Wait.end(w); toast("<b>連携シートを開けません</b>　" + escText(String(e))); });
 }
 function impSheetRead(){
   const w = Wait.begin("連携シートを読んでいます");
   Backend.eventSheetRead(r => {
     Wait.end(w);
-    const rows = (r && r.rows) || [];
-    const text = rows.map(line => line.join("\t")).join("\n");
-    if(!text.trim()){
-      $("ipStat").textContent =
-        "連携シートに字がありません。行事計画を貼ってから押します";
-      return;
-    }
-    impPlanRead(text);
-    const st = $("ipStat").textContent;
-    if(impPlanRows) $("ipStat").textContent = "連携シートから読みました" + (st ? "（" + st + "）" : "");
-  }, e => { Wait.end(w); toast("<b>連携シートを読めません</b>　" + escText(String(e))); });
+    if(!impFlowOn()) return;          /* 待つあいだに窓を閉じた */
+    const text = impSheetText(r);
+    impFlowSheet(text);
+    if(impFlow.sheet.st === "has") impPlanRead(text);
+    else { impPlanRows = null; impFlow.step = 1; impFlowPaint(); }
+  }, e => { Wait.end(w); if(impFlowOn()) impSheetPeek();
+           toast("<b>連携シートを読めません</b>　" + escText(String(e))); });
 }
 

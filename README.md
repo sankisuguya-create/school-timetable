@@ -27,6 +27,7 @@ python3 build.py --check  生成物が src と一致するか調べる
 
 
 node tools/wirecheck.mjs  本番の口とのやりとりを確かめる（431件）
+node tools/flowcheck.mjs  年間行事の取り込みの段階（状態の1行・次の一手・位置）を確かめる
 node tools/domaincheck.js   副作用のない業務ルールを確かめる
 node tools/storecheck.js    シートの読み書きを確かめる（385件）
 node tools/gatecheck.js     関門を確かめる（27件）

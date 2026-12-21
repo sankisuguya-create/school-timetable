@@ -187,6 +187,11 @@ function paintHeader(){
   const open = view.kind !== "gate";
   for(const b of document.querySelectorAll(".nav[data-screen]"))
     b.setAttribute("aria-current", String(b.dataset.screen === (open ? "plan" : "gate")));
+  /* 面を切り替えるものは、週案を開くまで押せない形にする。**押してから断らない。**
+     disabled にはしない ── 中の「？」まで押せなくなる（押しても動かないのは main.js） */
+  for(const b of document.querySelectorAll(".nav[data-center]"))
+    b.setAttribute("aria-disabled", String(!open));
+  $("outWhen").hidden = open;
   drawTargetSelect();
 }
 

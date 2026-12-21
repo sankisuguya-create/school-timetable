@@ -3264,6 +3264,7 @@ await p.evaluate(() => {
   openImpPlan("events");
 });
 await p.waitForTimeout(300);
+await p.click("#ipStep3");                 /* 取り消しは3つめの段（js/impflow.js） */
 ok("取り込みの窓に履歴が出る（取り消せるのは1件）",
    await p.locator("#ipHist button[data-imp]").count() === 1,
    await p.locator("#ipHist").innerText());

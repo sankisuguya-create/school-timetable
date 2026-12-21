@@ -150,7 +150,7 @@
            「同じ週を横に並べる」面なので、末尾に置く。時数をコピーは
            「面を切り替える」操作ではないので、いちばん下に離す。 -->
       <hr>
-      <h3>週案を出す</h3>
+      <h3>週案を出す<span class="outwhen" id="outWhen" hidden>週案を開くと押せる</span></h3>
       <button class="nav" data-act="outweek" data-center="week" data-help="print" data-plan-output>
         <svg width="17" height="17"><use href="#i-print"/></svg><span>教務必携用（B5）</span></button>
       <!-- 週案を出す口。**それぞれの項目のすぐ下、1行に短く並べる。**
@@ -747,7 +747,7 @@
     <button class="settingcard" id="setTanpopo"><b>たんぽぽ組分け</b><span>交流級と人数を組へ分ける</span></button>
     <button class="settingcard" id="setSub"><b>教科の表し方</b><span>紙の字・時数の1文字・たんぽぽの字</span></button>
     <button class="settingcard" id="setPaper"><b>印刷と文字</b><span id="setPaperNow">用紙・文字の大きさ</span></button>
-    <button class="settingcard" id="setImpTally"><b>時数表から取り込む</b><span>雛形を出して、貼り戻す</span></button>
+    <button class="settingcard" id="setImpTally"><b>時数表から取り込む</b><span id="setImpTallyNow">雛形を出して、貼り戻す</span></button>
     <button class="settingcard" id="setImpEv"><b>年間行事からコマを作る</b><span>連携シートに貼って、全校・学年へ</span></button>
     <button class="settingcard" id="setNewYear"><b>新年度の準備</b><span>4月1日から、上から順に確認</span></button>
   </div>
@@ -979,19 +979,25 @@
 <!-- 表からコマを取り込む（時数表・年間行事計画表）。**窓は1つ。**
      運び方（雛形 → 貼る → 微修正 → 取り込む）が同じなので、
      2つ作ると片方だけ直した版が出る。中身の違いは js/impplan.js が持つ -->
-<dialog id="impPlanDlg"><div class="dlg wide">
-  <h2 id="ipTtl">表から取り込む</h2>
+<dialog id="impPlanDlg"><div class="dlg wide" id="ipBox">
+  <h2><span id="ipTtl">表から取り込む</span><span id="ipHelp" data-help="impev" hidden></span></h2>
   <p id="ipLead"></p>
+  <!-- 行事計画の段階の入口。**3つとも初めから並べ、今の状態を1行で出す**（js/impflow.js） -->
+  <div class="ipsteps" id="ipSteps" role="group" aria-label="手順" hidden>
+    <button class="ipstep" id="ipStep1"><b>1 シートに貼る</b><span id="ipStep1St"></span></button>
+    <button class="ipstep" id="ipStep2"><b>2 確かめて入れる</b><span id="ipStep2St"></span></button>
+    <button class="ipstep" id="ipStep3"><b>3 入れた後・取り消す</b><span id="ipStep3St"></span></button>
+  </div>
+  <div class="ipwork">
   <div class="row" id="ipTplRow">
     <button class="btn" id="ipTpl">雛形を出す（コピー）</button>
     <span class="hint">今の中身が入った形で出ます。
       <b>変えるところだけ</b>直してください。</span></div>
   <!-- 行事計画を貼る連携シート。**サイトが作って紐づける。** -->
-  <div class="row" id="ipSheetRow" hidden>
+  <div id="ipSheetRow" hidden>
+    <p class="ipone">行事計画の表を、シート「貼り付け」の左上（A1）へそのまま貼る。</p>
     <button class="btn" id="ipSheetOpen">連携シートを開く</button>
-    <button class="btn" id="ipSheetRead">連携シートから読む</button>
-    <span class="hint">行事計画を貼るシートをこのサイトが作って紐づけます。
-      そこへ表をコピー・貼り付けてから、「連携シートから読む」を押してください。</span></div>
+    <p class="hint">入るのは「3h」「34h」「AM」「特4h」「◯◯下校」のように、校時が分かる予定だけ。</p></div>
   <!-- 時数表はマス目の表。**貼る先をそのまま見せる**ので、
        スプレッドシートを開かずに済む。塊ごと貼れる（左上のマスを選んで Ctrl+V） -->
   <div id="ipTableWrap" hidden>
@@ -1002,17 +1008,20 @@
       <span class="hint">時数表で、日付が縦につながっている行の数
         （学年の表で違います。ずれて読めたら直してください）</span></div>
     <div id="ipTable" class="iptblwrap"></div></div>
-  <div class="row"><button class="btn" id="ipRead">読む</button>
+  <div class="row" id="ipReadRow"><button class="btn" id="ipRead">読む</button>
     <span class="hint" id="ipStat"></span></div>
+  <p class="hint" id="ipLock" hidden>この画面はロック中。窓を閉じてロックを外すと、入れる・取り消すができる。</p>
   <div id="ipWarn" class="tpwarn"></div>
   <div id="ipGrid" class="tpwrap"></div>
   <!-- 取り込みの履歴。**1回の取り込みを1回で戻す**（js/impundo.js）。行事計画だけの口 -->
   <div id="ipHistWrap" hidden>
+    <p class="ipone" id="ipJust" hidden></p>
     <h3>取り込みの履歴（この年度）</h3>
-    <p class="hint">「取り消す」を押すと、入れる前に戻すコマを先に全部見せます。
-      入れたあとで手で直されたコマは戻しません。</p>
     <div id="ipHist"></div></div>
-  <div class="end"><button class="btn" data-close="impPlanDlg">やめる</button>
+  </div>
+  <!-- 次の一手は、どの段でも右下の同じ場所 -->
+  <div class="end"><button class="btn" id="ipClose" data-close="impPlanDlg">やめる</button>
+    <button class="btn" id="ipSheetRead" hidden>読んで確かめる</button>
     <button class="btn go" id="ipGo" disabled>入れる</button></div>
 </div></dialog>
 
@@ -1220,6 +1229,7 @@
 /* @include js/impplan.js */
 /* @include js/imptally.js */
 /* @include js/impevent.js */
+/* @include js/impflow.js */
 /* @include js/impundo.js */
 /* @include js/compose.js */
 /* @include js/writecell.js */

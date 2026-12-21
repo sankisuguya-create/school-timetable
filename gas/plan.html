@@ -171,6 +171,9 @@ button,select,input,textarea{font:inherit;color:inherit}
 .nav>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .nav:hover{background:var(--hover)}
 .nav[aria-current=true]{background:var(--tint);color:var(--ink-link);font-weight:600}
+.nav[aria-disabled=true]{opacity:.45;cursor:default}
+.nav[aria-disabled=true]:hover{background:none}
+.side h3 .outwhen{margin-left:8px;font-weight:400;letter-spacing:0;white-space:nowrap}
 .nav svg{flex:none;opacity:.72}
 .nav[aria-current=true] svg{opacity:1}
 .side hr{border:0;border-top:1px solid var(--line-soft);margin:10px 6px}
@@ -829,7 +832,8 @@ body.is-unsaved #discardBtn{color:var(--cat-clash);border-color:#ecc0b8}
 .settingcards,.outchoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
 .settingcard{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:12px;
   border:1px solid var(--line);border-radius:var(--r);background:var(--card);cursor:pointer;text-align:left}
-.settingcard:hover{border-color:var(--ink-link);background:var(--tint)}
+.settingcard:disabled{opacity:.55;cursor:default}
+.settingcard:not(:disabled):hover{border-color:var(--ink-link);background:var(--tint)}
 .settingcard b{font-size:14px}.settingcard span{font-size:11.5px;color:var(--tx-sub)}
 .subttl{font-size:12px;color:var(--tx-sub)}
 .radios{display:flex;flex-direction:column;gap:9px}.radios label{font-size:13px}
@@ -1193,6 +1197,41 @@ table.ny tr.nygrp i{font-style:normal;font-weight:400;margin-left:8px;
   color:var(--cat-grade)}
 .nytick{width:17px;height:17px}
 .dlg.wide{min-width:min(860px,92vw)}
+
+/* ── 行事計画の段階の入口（js/impflow.js）────────────
+   **窓の幅と高さを固定する。** 中身に合わせて伸び縮みすると、段を移るたびに
+   入口と次の一手の位置が動く。送るのは中（.ipwork）だけ。
+   幅が狭くても縦に組み替えない（画面を半分にしても同じ場所にある） */
+.dlg.evflow{width:min(918px,calc(96vw - 2px));height:min(84vh,640px);box-sizing:border-box;display:flex;flex-direction:column;
+  overflow:hidden}
+.evflow .ipwork{flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto}
+.evflow .ipwork>*{flex:none}
+.evflow #ipGrid{flex:1 0 180px;max-height:none}
+.evflow .tpwarn{margin-bottom:8px}
+/* 列の幅は行事名と今の予定に渡す（渡さないと、余りがチェックの列に集まる） */
+.evflow #ipGrid tr>:nth-child(5),.evflow #ipGrid tr>:nth-child(6){width:42%;max-width:0;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.evflow #ipGrid tr:not(.ipsep)>:first-child{width:2.6em;min-width:0}
+.evflow .end{margin-top:12px}
+.evflow .end .btn{min-width:7em}
+.evflow .end #ipGo,.evflow .end #ipSheetRead{min-width:11em}
+.ipsteps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:6px 0 12px}
+.ipsteps[hidden]{display:none}
+.ipstep{min-height:58px;padding:8px 10px;text-align:left;font-family:inherit;cursor:pointer;
+  background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:var(--r-sm)}
+.ipstep b,.ipstep span{display:block;white-space:nowrap}
+.ipstep b{font-size:13px}
+.ipstep span{margin-top:3px;font-size:12px;color:var(--tx-sub);font-variant-numeric:tabular-nums}
+.ipstep:hover:not(:disabled){background:var(--hover)}
+.ipstep[aria-current]{border-color:var(--ink-link);background:var(--tint);
+  box-shadow:inset 0 0 0 1px var(--ink-link)}
+.ipstep[aria-current] b{color:var(--ink-link)}
+.ipstep:disabled{cursor:default;border-style:dashed;background:var(--bg)}
+.ipstep:disabled b{color:var(--tx-sub)}
+.dlg p.ipone{font-size:14px;color:var(--tx);margin:8px 0 12px}
+#ipSheetRow .hint{margin:14px 0 0}
+table.tp tr.ipsep th{position:static;text-align:left;font-weight:700}
+table.tp tr.over td{background:var(--warn-bg,#FFF4E5)}
 
 /* ── たんぽぽの出す先 ───────────────────────── */
 .tptline{display:flex;align-items:center;gap:10px;flex-wrap:wrap;
@@ -2477,7 +2516,7 @@ body.mob .mpaper,body.mob .gvpaper,body.mob .cvpaper{place-self:center}
            「同じ週を横に並べる」面なので、末尾に置く。時数をコピーは
            「面を切り替える」操作ではないので、いちばん下に離す。 -->
       <hr>
-      <h3>週案を出す</h3>
+      <h3>週案を出す<span class="outwhen" id="outWhen" hidden>週案を開くと押せる</span></h3>
       <button class="nav" data-act="outweek" data-center="week" data-help="print" data-plan-output>
         <svg width="17" height="17"><use href="#i-print"/></svg><span>教務必携用（B5）</span></button>
       <!-- 週案を出す口。**それぞれの項目のすぐ下、1行に短く並べる。**
@@ -3074,7 +3113,7 @@ body.mob .mpaper,body.mob .gvpaper,body.mob .cvpaper{place-self:center}
     <button class="settingcard" id="setTanpopo"><b>たんぽぽ組分け</b><span>交流級と人数を組へ分ける</span></button>
     <button class="settingcard" id="setSub"><b>教科の表し方</b><span>紙の字・時数の1文字・たんぽぽの字</span></button>
     <button class="settingcard" id="setPaper"><b>印刷と文字</b><span id="setPaperNow">用紙・文字の大きさ</span></button>
-    <button class="settingcard" id="setImpTally"><b>時数表から取り込む</b><span>雛形を出して、貼り戻す</span></button>
+    <button class="settingcard" id="setImpTally"><b>時数表から取り込む</b><span id="setImpTallyNow">雛形を出して、貼り戻す</span></button>
     <button class="settingcard" id="setImpEv"><b>年間行事からコマを作る</b><span>連携シートに貼って、全校・学年へ</span></button>
     <button class="settingcard" id="setNewYear"><b>新年度の準備</b><span>4月1日から、上から順に確認</span></button>
   </div>
@@ -3306,19 +3345,25 @@ body.mob .mpaper,body.mob .gvpaper,body.mob .cvpaper{place-self:center}
 <!-- 表からコマを取り込む（時数表・年間行事計画表）。**窓は1つ。**
      運び方（雛形 → 貼る → 微修正 → 取り込む）が同じなので、
      2つ作ると片方だけ直した版が出る。中身の違いは js/impplan.js が持つ -->
-<dialog id="impPlanDlg"><div class="dlg wide">
-  <h2 id="ipTtl">表から取り込む</h2>
+<dialog id="impPlanDlg"><div class="dlg wide" id="ipBox">
+  <h2><span id="ipTtl">表から取り込む</span><span id="ipHelp" data-help="impev" hidden></span></h2>
   <p id="ipLead"></p>
+  <!-- 行事計画の段階の入口。**3つとも初めから並べ、今の状態を1行で出す**（js/impflow.js） -->
+  <div class="ipsteps" id="ipSteps" role="group" aria-label="手順" hidden>
+    <button class="ipstep" id="ipStep1"><b>1 シートに貼る</b><span id="ipStep1St"></span></button>
+    <button class="ipstep" id="ipStep2"><b>2 確かめて入れる</b><span id="ipStep2St"></span></button>
+    <button class="ipstep" id="ipStep3"><b>3 入れた後・取り消す</b><span id="ipStep3St"></span></button>
+  </div>
+  <div class="ipwork">
   <div class="row" id="ipTplRow">
     <button class="btn" id="ipTpl">雛形を出す（コピー）</button>
     <span class="hint">今の中身が入った形で出ます。
       <b>変えるところだけ</b>直してください。</span></div>
   <!-- 行事計画を貼る連携シート。**サイトが作って紐づける。** -->
-  <div class="row" id="ipSheetRow" hidden>
+  <div id="ipSheetRow" hidden>
+    <p class="ipone">行事計画の表を、シート「貼り付け」の左上（A1）へそのまま貼る。</p>
     <button class="btn" id="ipSheetOpen">連携シートを開く</button>
-    <button class="btn" id="ipSheetRead">連携シートから読む</button>
-    <span class="hint">行事計画を貼るシートをこのサイトが作って紐づけます。
-      そこへ表をコピー・貼り付けてから、「連携シートから読む」を押してください。</span></div>
+    <p class="hint">入るのは「3h」「34h」「AM」「特4h」「◯◯下校」のように、校時が分かる予定だけ。</p></div>
   <!-- 時数表はマス目の表。**貼る先をそのまま見せる**ので、
        スプレッドシートを開かずに済む。塊ごと貼れる（左上のマスを選んで Ctrl+V） -->
   <div id="ipTableWrap" hidden>
@@ -3329,17 +3374,20 @@ body.mob .mpaper,body.mob .gvpaper,body.mob .cvpaper{place-self:center}
       <span class="hint">時数表で、日付が縦につながっている行の数
         （学年の表で違います。ずれて読めたら直してください）</span></div>
     <div id="ipTable" class="iptblwrap"></div></div>
-  <div class="row"><button class="btn" id="ipRead">読む</button>
+  <div class="row" id="ipReadRow"><button class="btn" id="ipRead">読む</button>
     <span class="hint" id="ipStat"></span></div>
+  <p class="hint" id="ipLock" hidden>この画面はロック中。窓を閉じてロックを外すと、入れる・取り消すができる。</p>
   <div id="ipWarn" class="tpwarn"></div>
   <div id="ipGrid" class="tpwrap"></div>
   <!-- 取り込みの履歴。**1回の取り込みを1回で戻す**（js/impundo.js）。行事計画だけの口 -->
   <div id="ipHistWrap" hidden>
+    <p class="ipone" id="ipJust" hidden></p>
     <h3>取り込みの履歴（この年度）</h3>
-    <p class="hint">「取り消す」を押すと、入れる前に戻すコマを先に全部見せます。
-      入れたあとで手で直されたコマは戻しません。</p>
     <div id="ipHist"></div></div>
-  <div class="end"><button class="btn" data-close="impPlanDlg">やめる</button>
+  </div>
+  <!-- 次の一手は、どの段でも右下の同じ場所 -->
+  <div class="end"><button class="btn" id="ipClose" data-close="impPlanDlg">やめる</button>
+    <button class="btn" id="ipSheetRead" hidden>読んで確かめる</button>
     <button class="btn go" id="ipGo" disabled>入れる</button></div>
 </div></dialog>
 
@@ -6328,17 +6376,16 @@ function openImpPlan(kind){
       + "<b>左上のマスを選んでそのまま貼る</b>と、クラスごとの行が1回で入ります。"
       + "入るのはふだんの書き込みと同じ未保存の形です（あとの保存で届きます）。"
       + "マスを直に打ち直しても構いません。"
-    : "<b>全校・学年の層に入ります。</b>"
-      + "行事計画は<b>連携シートに貼ってから読みます</b>"
-      + "（「連携シートを開く」で出てくるシートに表を貼って、"
-      + "「連携シートから読む」を押す）。"
-      + "「3h」「34h」「AM」「特4h」「12時台／13:40下校」「2-6年」の字を拾って、"
-      + "校時と対象に直します。";
+    : "";   /* 行事計画は段階の入口が言う（→ impflow.js） */
   /* 時数表はマス目の表、年間行事は字の欄。**運び方は同じでも、形が違う。**
      時数表は矩形なので、表のほうが貼りやすい（列のずれを目で合わせられる）。
      年間行事は1行1件で、行を足し引きするので、字の欄のほうが直しやすい */
   $("ipTableWrap").hidden = !tally;
   $("ipSheetRow").hidden  = tally;   /* 連携シートは行事計画だけの口 */
+  /* 行事計画だけ、段階の入口を出す（→ impflow.js）。時数表は1段なので出さない */
+  $("ipBox").classList.toggle("evflow", !tally);
+  $("ipLead").hidden = !tally;
+  $("ipHelp").hidden = $("ipSteps").hidden = tally;
   $("ipTplRow").hidden    = !tally;   /* 雛形の出し方は連携シートに統合 */
   $("ipRead").hidden      = !tally;   /* 「読む」は時数表（マス目）だけの口 */
   $("ipHistWrap").hidden  = tally;    /* 取り消しは行事計画だけの口（→ impundo.js） */
@@ -6347,7 +6394,15 @@ function openImpPlan(kind){
   $("ipWarn").innerHTML = "";
   $("ipGrid").innerHTML = "";
   $("ipGo").disabled = true;
-  $("ipGo").textContent = tally ? "学年の各クラスに入れる" : "全校・学年に入れる";
+  $("ipGo").textContent = "学年の各クラスに入れる";
+  /* 行事計画の段が動かしたものを、時数表の形へ戻す */
+  if(tally){
+    impFlowEnd();
+    for(const id of ["ipSheetRead", "ipJust", "ipLock"]) $(id).hidden = true;
+    for(const id of ["ipGo", "ipGrid", "ipWarn", "ipReadRow"]) $(id).hidden = false;
+    $("ipClose").textContent = "やめる";
+    $("ipClose").classList.remove("go");
+  }
   if(tally){
     /* **1日ぶんの行の数** ── 学年の表で結合の行数が違うので、窓の中で選べる。
        既定はその学年のクラス数（日付セルはクラスのぶんだけ縦につながるのが普通）。
@@ -6375,6 +6430,7 @@ function openImpPlan(kind){
     };
     impTallyTable(impTallyTemplate());
   }
+  if(!tally) impFlowStart();
   $("impPlanDlg").showModal();
   if(!tally) impHistPaint();
 }
@@ -6396,6 +6452,7 @@ function impPlanCount_(){
   $("ipStat").textContent = n + " 件を入れます"
     + (impSkip.size ? "（" + impSkip.size + " 件は入れません）" : "");
   $("ipGo").disabled = !n;
+  if(impFlowOn()) impFlowCount_();
 }
 
 function impPlanRead(text){
@@ -6414,7 +6471,8 @@ function impPlanRead_(text){
        貼る手間は、雛形に直させるより、そのまま読むほうが軽い */
     if(!r.rows || !r.rows.length){
       const alt = impDocRead(text);
-      if(alt.rows && alt.rows.length) r = alt;
+      /* 日付と曜日が読めたなら行事計画の書き方。**理由もそちらだけを出す** */
+      if(alt.rows && (alt.rows.length || !r.rows)) r = alt;
       else if(!r.rows) r = {rows:[], warn:(r.warn || "")
         + (alt.warn ? "<br>" + alt.warn : "")};
     }
@@ -6423,25 +6481,52 @@ function impPlanRead_(text){
   $("ipGrid").innerHTML = "";
   $("ipGo").disabled = true;
   $("ipWarn").innerHTML = r.warn ? "<div class='box'>" + r.warn + "</div>" : "";
-  if(!r.rows) return void ($("ipStat").textContent = "");
+  if(!r.rows){
+    $("ipStat").textContent = "";
+    if(impFlowOn()) impFlowRead(text);
+    return;
+  }
+  /* 行事計画は、**今の予定を上書きする行に印を付けてから**見せる */
+  if(impFlowOn()){
+    const f = impFlow;
+    return impMarkOver(r.rows, () => {
+      if(impFlow !== f) return;
+      impPlanRows = r.rows;
+      impPlanTable_();
+      impFlowRead(text);
+    });
+  }
   impPlanRows = r.rows;
   impPlanCount_();
+  impPlanTable_();
+}
+function impPlanTable_(){
   /* **入れる前に、入るものをぜんぶ見せる。** 貼った表そのままではなく、
      「どの日の何校時に、何が入るか」に直して出す ── 読み違えはここで分かる。
      件数が多くても表ごとスクロールして全部見える。
      先頭のチェックを外すと、その行は入れない（迷う行をあとから残せる） */
   const head = impPlanKind === "tally" ? ["クラス", "曜日", "校時", "入るもの"]
-                                       : ["日付", "校時", "対象", "行事名"];
+                                       : ["日付", "校時", "対象", "行事名", "今の予定"];
   const line = x => impPlanKind === "tally"
     ? [x.cls, DOW[x.d], (SLOT_BY_ID[x.slot] || {}).name || x.slot, x.mark]
     : [iso(x.dt), (SLOT_BY_ID[x.slot] || {}).name || x.slot,
-       x.to.layer === "school" ? "全校" : x.to.target + "年", x.title];
-  $("ipGrid").innerHTML = "<table class='tp'><tr><th title='入れるかどうか'>入</th>"
-    + head.map(h => "<th>" + escText(h) + "</th>").join("") + "</tr>"
-    + r.rows.map((x, i) => "<tr>"
+       x.to.layer === "school" ? "全校" : x.to.target + "年", x.title,
+       x.over ? "⚠ " + x.now : x.now ? "同じ" : ""];
+  /* **上書きする行を先に並べる。** 数百件の中から目で拾わせない */
+  const order = impPlanRows.map((x, i) => i);
+  const over = order.filter(i => impPlanRows[i].over);
+  const sep = t => "<tr class='ipsep'><th colspan='" + (head.length + 1) + "'>" + t + "</th></tr>";
+  const tr = i => "<tr" + (impPlanRows[i].over ? " class='over'" : "") + ">"
         + "<td class='ck'><input type='checkbox' data-i='" + i + "' checked"
         + " aria-label='この行を入れる'></td>"
-        + line(x).map(c => "<td>" + escText(c) + "</td>").join("") + "</tr>").join("")
+        + line(impPlanRows[i]).map(c => "<td>" + escText(c) + "</td>").join("") + "</tr>";
+  $("ipGrid").innerHTML = "<table class='tp'><tr><th title='入れるかどうか'>入</th>"
+    + head.map(h => "<th>" + escText(h) + "</th>").join("") + "</tr>"
+    + (over.length
+        ? sep("⚠ 今の予定を上書きする " + over.length + "件") + over.map(tr).join("")
+          + (over.length < order.length ? sep("そのほか " + (order.length - over.length) + "件") : "")
+        : "")
+    + order.filter(i => !impPlanRows[i].over).map(tr).join("")
     + "</table>";
   /* チェックの付け外しを1か所で受ける（行ごとに付けない） */
   $("ipGrid").onchange = ev => {
@@ -6461,23 +6546,30 @@ function impPlanGo(){
   if(typeof isLocked === "function" && isLocked())
     return toast("この面はロックしてある。<b>直すには、上のロックを押す</b>");
   const done = r => {
+    if(impFlowOn()){                /* 窓を閉じず、「入れた後」の段へ進む */
+      if(typeof redrawCenter === "function") redrawCenter(true);
+      return impFlowDone(r, impSkip.size);
+    }
     $("impPlanDlg").close();
     toast("<b>" + r.n + "件</b>を入れた"
         + (r.skip ? "（" + r.skip + "件は入れられなかった）" : "")
-        + (impSkip.size ? "（" + impSkip.size + "件は除いた）" : "")
-        /* **戻し方を、入れた直後に言う。** 戻したくなるのは、紙を見たこの時 */
-        + (r.head ? "。戻すときは、設定の「年間行事からコマを作る」の下の「取り込みの履歴」から1回で戻せます" : ""));
+        + (impSkip.size ? "（" + impSkip.size + "件は除いた）" : ""));
     if(typeof redrawCenter === "function") redrawCenter(true);
   };
   if(impPlanKind === "tally")
     return impTallyEnsureGrade_(() => done(impTallyApply(rows)));
   /* 全校・学年は、ほかの先生の紙にも出る。**押す前に、範囲を言う** */
+  const over = rows.filter(x => x.over);
   askOk({
     title: rows.length + "件を全校・学年に入れますか",
     lines: ["<b>ここで入れたものは、当たるクラス全部の紙に出ます。</b>",
-            "同じ日・同じ校時に予定が入っているコマは、<b>これで上書きされます</b>"
-            + "（前のものは、書いた人の画面に「上書きされました」と出ます）。",
-            "入る先は、雛形の「対象」列のとおりです。"
+            (over.length
+              ? "<b>今の予定を上書きするのは " + over.length + "件です。</b>"
+                + "（書いた人の画面に「上書きされました」と出ます）<br>"
+                + over.slice(0, 5).map(x => (x.dt.getMonth() + 1) + "/" + x.dt.getDate() + "　"
+                    + escText(x.now) + " → " + escText(x.title)).join("<br>")
+                + (over.length > 5 ? "<br>ほか " + (over.length - 5) + "件" : "")
+              : "今の予定を上書きするコマはありません。")
             + (impSkip.size ? "<br>チェックを外した " + impSkip.size
                             + " 件は入りません。" : "")],
     goLabel: "入れる",
@@ -6969,14 +7061,17 @@ function impDocLines(text){
   const lines = [];                /* {anchs, chunks, pg} */
   let headPos = [];                /* 「行事計画（児童）」見出しの列位置 */
   const pages = [];                /* [{months:[{m,pos}]}] 見開きごとの月の見出し */
-  let curPage = -1, year = 0;
+  let curPage = -1, year = 0, calYear = false;
   const dayRe = new RegExp(IMP_DOC_DAY.source, "g");
 
   for(const ln of raw){
     if(!ln.trim()) continue;
     const t = ln.normalize("NFKC");
-    const ym = t.match(/(\d{4})\s*年度?/) || t.match(/令和\s*(\d+)年度?/);
-    if(ym) year = ym[1].length === 4 ? +ym[1] : 2018 + +ym[1];
+    const ym = t.match(/(\d{4})\s*年(度?)/) || t.match(/令和\s*(\d+)\s*年(度?)/);
+    if(ym){
+      year = ym[1].length === 4 ? +ym[1] : 2018 + +ym[1];
+      calYear = !ym[2];              /* 「2027年1月」は暦の年、「2026年度」は年度 */
+    }
     /* 「◯月行事計画」は、その先の紙が全部その月の印（月ごとの計画表） */
     const ml = t.match(/(\d{1,2})\s*月\s*行事計画/);
     if(ml){ pages.push({months:[{m:+ml[1], pos:0}]}); curPage = pages.length - 1; }
@@ -7085,7 +7180,7 @@ function impDocLines(text){
       }
     }
   }
-  return {days, cols, childCols, pages, year};
+  return {days, cols, childCols, pages, year, calYear};
 }
 
 /* 月を引く。**その日の字が属する頁の月見出し**から、欄の分を取る。
@@ -7112,12 +7207,17 @@ function impDocRead(text){
   if(!L.days.length)
     return {warn:"<b>日にちと曜日の並びが見つかりません。</b>"};
   const year = L.year || fy();
+  /* **1〜3月は、年度の翌年。** 年の字が無いとき・「◯年度」のときに
+     そのまま当てると、前の年度の1〜3月に入る。
+     「2027年1月」のように暦の年で書いてあり、4月以後の月が無ければその年のまま */
+  const only13 = L.pages.every(pg => pg.months.every(x => x.m <= 3));
+  const yearOf = m => m <= 3 && !(L.calYear && only13) ? year + 1 : year;
   const rows = [], bad = [], map = {};
   let daysHit = 0, sunday = 0, monthBad = 0;
   for(const d of L.days){
     const m = impDocMonth(L, d);
     if(!m){ monthBad++; continue; }   /* 月が決められない日の字 */
-    const dt = new Date(year, m - 1, d.d);
+    const dt = new Date(yearOf(m), m - 1, d.d);
     if(dt.getMonth() !== m - 1){ bad.push(m + "月" + d.d + "日：日付が変"); continue; }
     if((dt.getDay() + 6) % 7 >= DAYS){ sunday++; continue; }  /* 日曜は紙に無い */
     if(!d.text) continue;
@@ -7164,7 +7264,7 @@ function impDocRead(text){
   const headInfo = "<b>読んだ形：</b>"
     + (L.pages.length === 1 && L.pages[0].months.length === 1
         ? L.pages[0].months[0].m + "月行事計画"
-        : year + "年の年間行事計画")
+        : year + "年度の年間行事計画")
     + "　" + daysHit + "日ぶん";
   let warn = headInfo;
   if(!rows.length)
@@ -7184,13 +7284,8 @@ function impDocRead(text){
    なので、既にある行を書こうとしていると見なされて競合で止まる
    （→ gas/Domain.gs expectedVersionMatches）。 */
 function impEvApply(rows, then){
-  const byFy = {};
-  for(const r of rows){
-    const mon = mondayOf(r.dt);
-    (byFy[fyOf(mon)] || (byFy[fyOf(mon)] = {}))[iso(mon)] = true;
-  }
   const w = Wait.begin("入れる先の週を読んでいます");
-  readByFy(byFy, () => {
+  readByFy(impWeeksOf(rows), () => {
     Wait.end(w);
     then(impEvWrite(rows));
   });
@@ -7249,28 +7344,216 @@ function impSheetOpen(){
   Backend.eventSheetEnsure(r => {
     Wait.end(w);
     if(r && r.url) window.open(r.url, "_blank");
-    if(r && r.fresh)
-      $("ipStat").textContent =
-        "連携シートを作りました。行事計画を貼ってから「連携シートから読む」を押します";
+    /* 作ったばかりなら空。前からあるなら中身を見る */
+    if(impFlowOn()) r && r.fresh ? impFlowSheet("") : impSheetPeek();
   }, e => { Wait.end(w); toast("<b>連携シートを開けません</b>　" + escText(String(e))); });
 }
 function impSheetRead(){
   const w = Wait.begin("連携シートを読んでいます");
   Backend.eventSheetRead(r => {
     Wait.end(w);
-    const rows = (r && r.rows) || [];
-    const text = rows.map(line => line.join("\t")).join("\n");
-    if(!text.trim()){
-      $("ipStat").textContent =
-        "連携シートに字がありません。行事計画を貼ってから押します";
-      return;
-    }
-    impPlanRead(text);
-    const st = $("ipStat").textContent;
-    if(impPlanRows) $("ipStat").textContent = "連携シートから読みました" + (st ? "（" + st + "）" : "");
-  }, e => { Wait.end(w); toast("<b>連携シートを読めません</b>　" + escText(String(e))); });
+    if(!impFlowOn()) return;          /* 待つあいだに窓を閉じた */
+    const text = impSheetText(r);
+    impFlowSheet(text);
+    if(impFlow.sheet.st === "has") impPlanRead(text);
+    else { impPlanRows = null; impFlow.step = 1; impFlowPaint(); }
+  }, e => { Wait.end(w); if(impFlowOn()) impSheetPeek();
+           toast("<b>連携シートを読めません</b>　" + escText(String(e))); });
 }
 /* ▲ src/js/impevent.js ▲ */
+/* ▼ src/js/impflow.js ▼ */
+/* ==================================================================
+   impflow.js — 「年間行事からコマを作る」の、段階の入口と状態
+
+   貼る → 確かめて入れる → 入れた後（取り消す）の3段。
+   年に数回しか開かないので、**手順を覚えていない人が開く**前提で作る。
+   入口を3つとも初めから並べ、それぞれに「今の状態」を1行で出す。
+   中の操作は、選んでいる段のぶんだけを出す。
+
+   決まり（`-` リポジトリ principles/self-evident-flow.md）
+     ・入口と下の段（やめる・次の一手）の位置を、どの段でも動かさない
+       （窓の高さを固定し、中身だけを送る → css .evflow）
+     ・強い塗りのボタンは、どの状態でも0か1
+     ・「先に◯◯してください」を文で出さない。進めない入口は押せない形にし、
+       開く条件を状態の1行に書く
+
+   *状態は覚えず、そのつど確かめる*：窓を開いたとき・連携シートの
+   タブから戻ったときに、シートと取り込みの履歴を読み直す。
+   画面に覚えさせると、ほかの人が貼った・取り消したことが出ない。
+
+   時数表の取り込み（同じ窓を使う）には、ここは働かない。
+================================================================== */
+
+let impFlow = null;      /* 行事計画の窓を開いているあいだだけ持つ */
+
+const impFlowOn = () => !!impFlow && impPlanKind === "events";
+
+function impFlowStart(){
+  impFlow = {step: 1,
+             sheet: {st: "wait", n: 0, text: ""},   /* wait none empty has err */
+             read: null,                            /* 読んだときの字（貼り直しを見分ける） */
+             hist: null,                            /* 取り込みの履歴。null は読んでいる途中 */
+             just: null};                           /* この窓で入れたもの {n, skip, off} */
+  impFlowPaint();
+  impSheetPeek();
+}
+function impFlowEnd(){ impFlow = null; }
+
+/* 連携シートの今を見る。**無いときに作らない**（作るのは「開く」を押したとき） */
+function impSheetPeek(){
+  const f = impFlow;
+  if(!f) return;
+  Backend.eventSheetRead(r => {
+    if(impFlow !== f) return;                /* 閉じて開き直した後に届いた返事 */
+    impFlowSheet(impSheetText(r));
+  }, e => {
+    if(impFlow !== f) return;
+    const why = String(e);
+    f.sheet = {st: /まだ連携シートがありません/.test(why) ? "none" : "err", n: 0, text: "", why};
+    impFlowPaint();
+  });
+}
+/* 返ってきた行を、読み取りに渡す1本の字にする */
+const impSheetText = r => ((r && r.rows) || []).map(line => line.join("\t")).join("\n");
+function impFlowSheet(text){
+  const n = text.split("\n").filter(x => x.trim()).length;
+  impFlow.sheet = {st: n ? "has" : "empty", n, text};
+  impFlowPaint();
+}
+/* 連携シートのタブから戻ってきた。**貼ってきたはずなので、見直す** */
+function impFlowBack(){
+  if(impFlowOn() && $("impPlanDlg").open && impFlow.step === 1) impSheetPeek();
+}
+
+/* 読み終えた（impPlanRead_ から）。**入れるものがある時だけ、次の段へ進む。**
+   1件も無ければ貼る段に残り、理由をその場に出す */
+function impFlowRead(text){
+  impFlow.read = text;
+  impFlow.just = null;
+  impFlow.step = impPlanRows && impPlanRows.length ? 2 : 1;
+  impFlowPaint();
+}
+/* 入れ終えた。窓は閉じない ── 取り消す口が、そのまま目の前にある */
+function impFlowDone(r, off){
+  impFlow.just = {n: r.n, skip: r.skip, off};
+  impFlow.step = 3;
+  impFlow.hist = null;
+  impFlowPaint();
+  impHistPaint();
+}
+
+/* 入口を押した。**②は、読んだ後に貼り直されていれば読み直す** */
+function impFlowGo(step){
+  if(!impFlowOn()) return;
+  if(step === 2 && (!impPlanRows || !impPlanRows.length
+                    || impFlow.read !== impFlow.sheet.text)) return impSheetRead();
+  impFlow.step = step;
+  impFlowPaint();
+}
+
+/* ── 状態の1行 ──────────────────────────────
+   **どれも1行で切れずに読める長さにする**（狭い幅で折り返すと、下の物が動く） */
+function impFlowState(){
+  const f = impFlow, s = f.sheet, rows = impPlanRows || [];
+  const n = rows.length - impSkip.size;
+  const over = rows.filter((x, i) => x.over && !impSkip.has(i)).length;
+  const last = f.hist && f.hist[0];
+  return [
+    s.st === "wait"  ? "シートを見ています"
+    : s.st === "none"  ? "シートはまだ無い"
+    : s.st === "empty" ? "まだ貼っていない"
+    : s.st === "err"   ? "シートを読めない"
+    : "貼ってある " + s.n + "行",
+    f.just ? f.just.n + "件を入れた"
+    : rows.length && f.read !== s.text ? "貼り直しを未読"
+    : rows.length ? "入れる " + n + "件" + (over ? "・上書き " + over : "")
+    : s.st === "has" ? "まだ読んでいない" : "貼ると開く",
+    f.hist === null ? "履歴を見ています"
+    : !last ? "まだ入れていない"
+    : last.undone ? "前回分は取消済み"
+    /* 履歴の件数は、中身の変わったコマだけ（同じ予定は戻すものが無い） */
+    : f.just ? "取り消せる " + last.n + "件"
+    : "前回 " + impWhen(last.at).split(" ")[0] + "・" + last.n + "件"
+  ];
+}
+
+function impFlowPaint(){
+  if(!impFlowOn()) return;
+  const f = impFlow, s = f.sheet, st = impFlowState();
+  const rows = impPlanRows || [];
+  const can = [true, s.st === "has" || rows.length > 0, !!(f.hist && f.hist.length) || f.step === 3];
+  for(let i = 1; i <= 3; i++){
+    const b = $("ipStep" + i);
+    b.disabled = !can[i - 1];
+    if(i === f.step) b.setAttribute("aria-current", "step");
+    else b.removeAttribute("aria-current");
+    $("ipStep" + i + "St").textContent = st[i - 1];
+  }
+  const locked = isLocked();
+  $("ipSheetRow").hidden = f.step !== 1;
+  $("ipGrid").hidden     = f.step !== 2;
+  $("ipHistWrap").hidden = f.step !== 3;
+  /* 読んだ結果の知らせ。**読んだ後にだけ意味がある** */
+  $("ipWarn").hidden     = f.step === 3 || (f.step === 1 && rows.length > 0);
+  if(f.step === 1)
+    $("ipStat").textContent = s.st === "err" ? s.why
+      : f.read !== null && !rows.length && f.read === s.text && s.st === "has"
+        ? "入れられる予定が 0件でした" : "";
+  else if(f.step === 2)
+    $("ipStat").textContent = impSkip.size ? "チェックを外した " + impSkip.size + "件は入れない" : "";
+
+  $("ipReadRow").hidden = f.step === 3 || !$("ipStat").textContent;
+  /* 次の一手は右下の同じ場所。**貼る前だけは、シートを開くほう** */
+  const open = s.st === "none" || s.st === "empty" || s.st === "err";
+  $("ipSheetOpen").classList.toggle("go", f.step === 1 && open);
+  $("ipSheetRead").hidden = f.step !== 1;
+  $("ipSheetRead").classList.toggle("go", s.st === "has");
+  $("ipGo").hidden = f.step !== 2;
+  $("ipGo").disabled = !!f.just || locked || rows.length <= impSkip.size;
+  if(f.step === 2) $("ipGo").textContent = f.just ? "入れた"
+    : (rows.length - impSkip.size) + "件を入れる";
+  $("ipClose").textContent = f.step === 3 || f.just ? "閉じる" : "やめる";
+  $("ipClose").classList.toggle("go", f.step === 3 && !!f.just);
+  $("ipJust").hidden = !f.just;
+  if(f.just) $("ipJust").innerHTML = "<b>" + f.just.n + "件を入れた。まだ全員には届いていない。</b>"
+    + "閉じて紙を確かめ、「保存・反映」を押すと届く。"
+    + (f.just.skip ? "<br>" + f.just.skip + "件は紙に入る場所が無く、入れていない。" : "");
+  $("ipLock").hidden = !(locked && f.step > 1);
+}
+
+/* チェックを付け外しした（impPlanCount_ から） */
+const impFlowCount_ = () => impFlowPaint();
+
+/* ── 上書きになる行 ───────────────────────────
+   入れる先に、もう別の予定がある行に印を付ける。**確かめるのはまずここ。**
+   当たる週を読んでから見比べる（読んでいない週は空に見える） */
+function impWeeksOf(rows){
+  const byFy = {};
+  for(const r of rows){
+    const mon = mondayOf(r.dt);
+    (byFy[fyOf(mon)] || (byFy[fyOf(mon)] = {}))[iso(mon)] = true;
+  }
+  return byFy;
+}
+function impMarkOver(rows, then){
+  const w = Wait.begin("入れる先の週を読んでいます");
+  readByFy(impWeeksOf(rows), () => {
+    Wait.end(w);
+    const keep = monday;
+    try{
+      for(const r of rows){
+        monday = mondayOf(r.dt);
+        const d = Math.round((r.dt - monday) / 86400000);
+        const cur = impBank(week(), r.to.layer, r.to.target)[ck(d, r.slot)];
+        const t = cur && !isEmptyCell(cur) ? impCellText(cur) : "";
+        r.now = t;
+        r.over = !!t && t !== r.title;
+      }
+    } finally { monday = keep; }
+    then();
+  });
+}
+/* ▲ src/js/impflow.js ▲ */
 /* ▼ src/js/impundo.js ▼ */
 /* ── 取り込みの取り消し（年間行事からコマを作る）──────────────
 
@@ -7544,7 +7827,10 @@ function impHistPaint(){
   const box = $("ipHist");
   if(!box) return;
   setMsg(box, "取り込みの履歴を読んでいます…");
+  const f = impFlow;
   impHistory(list => {
+    if(f && impFlow === f){ f.hist = list; impFlowPaint(); }
+    const lk = isLocked();
     if(!list.length){
       box.innerHTML = "<p class='hint'>この年度の取り込みはまだありません。</p>";
       return;
@@ -7558,7 +7844,8 @@ function impHistPaint(){
           + (h.undone
               ? "取り消し済み（" + escText(whoName(h.undone.by) || "手元") + "・"
                 + escText(impWhen(h.undone.at)) + "）"
-              : "<button class='btn' data-imp='" + escText(h.id) + "'>取り消す</button>")
+              : "<button class='btn'" + (lk ? " disabled" : "")
+                + " data-imp='" + escText(h.id) + "'>取り消す…</button>")
           + "</td></tr>").join("")
       + "</table>";
     box.onclick = ev => {
@@ -7615,6 +7902,7 @@ function impUndoAsk(head){
             + (plan.left.length ? "（直されていた " + plan.left.length + "件は残した）" : "")
             + "。<b>保存</b>で全員の紙に届きます");
         if(typeof redrawCenter === "function") redrawCenter(true);
+        if(impFlow) impFlow.just = null;
         impHistPaint();
       }
     });
@@ -14800,6 +15088,11 @@ function paintHeader(){
   const open = view.kind !== "gate";
   for(const b of document.querySelectorAll(".nav[data-screen]"))
     b.setAttribute("aria-current", String(b.dataset.screen === (open ? "plan" : "gate")));
+  /* 面を切り替えるものは、週案を開くまで押せない形にする。**押してから断らない。**
+     disabled にはしない ── 中の「？」まで押せなくなる（押しても動かないのは main.js） */
+  for(const b of document.querySelectorAll(".nav[data-center]"))
+    b.setAttribute("aria-disabled", String(!open));
+  $("outWhen").hidden = open;
   drawTargetSelect();
 }
 
@@ -15468,10 +15761,11 @@ const HELP = {
        "入るのは、表に載っている学年の各クラスの行・この週だけ・変えた欄だけです。",
        "入れる前に一覧で確認できます。「／」は授業なしになります。"]},
   impev: {t:"年間行事からコマを作る",
-    b:["<b>「連携シートを開く」で専用シートを開き、行事計画をそのまま貼ります。</b>",
-       "「連携シートから読む」で読み取り、入れない行のチェックを外して「入れる」を押します。",
-       "校時・対象は字から読みます（4h→4校時、AM→1〜4校時、12時台下校→5・6校時授業なし、"
-       + "2-6年→2〜6年）。読めない行は飛ばします。"]},
+    b:["<b>貼った行事計画から、校時と対象を字で読みます。</b>",
+       "4h→4校時、34h→3・4校時、AM→1〜4校時、特4h→5・6校時は授業なし、"
+       + "12時台下校→5・6校時は授業なし、2-6年→2〜6年（無ければ全校）。",
+       "校時の分からない予定（始業式など）は入れません。日の行事は、日の形から入れます。",
+       "「日付・校時・対象・行事名・備考」の5列の表でも読めます。"]},
   month: {t:"月で見る（B4）",
     b:["<b>ここは見るだけです。直すのは週の紙で。</b>"]},
   base: {t:"基本時間割",
@@ -15572,6 +15866,10 @@ function openSettings(){
   $("settingsFy").textContent = fy() + "年度";
   $("setPaperNow").textContent = db.settings.paper + "・タイトル"
     + (+db.settings.titlePt || 16) + "pt・詳細" + (+db.settings.notePt || 12) + "pt";
+  /* 時数表は、開いているクラスの学年へ入れる。クラスを開くまでは押せない形にする */
+  const cls = view.kind === "class";
+  $("setImpTally").disabled = !cls;
+  $("setImpTallyNow").textContent = cls ? "雛形を出して、貼り戻す" : "クラスの週案を開くと押せる";
   $("settingsDlg").showModal();
 }
 
@@ -17504,6 +17802,7 @@ function wire(){
   for(const b of document.querySelectorAll("[data-act]"))
     b.addEventListener("click", () => {
       const a = b.dataset.act;
+      if(b.getAttribute("aria-disabled") === "true") return;   /* → gate.js paintHeader */
       if(a === "gate")    return showGate();
       if(a === "open")    return lastTarget ? openView(lastTarget) : showGate();
       if(a === "base")    return openBaseDlg();
@@ -17899,6 +18198,11 @@ function wire(){
   on("ipSheetRead", "click", impSheetRead);
   on("ipRead", "click", impPlanRead);
   on("ipGo",   "click", impPlanGo);
+  /* 行事計画の段階の入口。**連携シートのタブ・窓から戻ったら、貼ったかを見直す** */
+  for(const i of [1, 2, 3]) on("ipStep" + i, "click", () => impFlowGo(i));
+  /* close は遅れて届く。閉じてすぐ開き直していたら、新しいほうを消さない */
+  on("impPlanDlg", "close", () => { if(!$("impPlanDlg").open) impFlowEnd(); });
+  addEventListener("focus", impFlowBack);
 
   /* 固定時間割の取り込み */
   for(const b of $("impSrc").querySelectorAll("button"))

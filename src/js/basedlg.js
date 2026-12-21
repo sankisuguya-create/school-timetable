@@ -41,6 +41,10 @@ function openSettings(){
   $("settingsFy").textContent = fy() + "年度";
   $("setPaperNow").textContent = db.settings.paper + "・タイトル"
     + (+db.settings.titlePt || 16) + "pt・詳細" + (+db.settings.notePt || 12) + "pt";
+  /* 時数表は、開いているクラスの学年へ入れる。クラスを開くまでは押せない形にする */
+  const cls = view.kind === "class";
+  $("setImpTally").disabled = !cls;
+  $("setImpTallyNow").textContent = cls ? "雛形を出して、貼り戻す" : "クラスの週案を開くと押せる";
   $("settingsDlg").showModal();
 }
 
