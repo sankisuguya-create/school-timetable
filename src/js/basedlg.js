@@ -586,7 +586,7 @@ function saveAb(){
     Wait.end(w); $("abDlg").close();
     refreshWeek();
     toast("A週の起点を " + v + " にした");
-    if($("nyDlg").open) loadNewYear(); else pollNewYear();
+    if($("nyDlg").open) nySaved(); else pollNewYear();
   }, why => { Wait.end(w); $("abWhy").innerHTML = "<div class='box'>" + escText(why) + "</div>"; });
 }
 

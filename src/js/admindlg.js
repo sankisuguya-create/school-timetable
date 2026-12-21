@@ -1,175 +1,8 @@
 /* ==================================================================
-   admindlg.js — 管理まわりの窓（新年度・年間行事の貼り替え・年度の退避・保存の競合）
+   admindlg.js — 管理まわりの窓（年間行事の貼り替え・年度の退避・保存の競合）
 
-   年度の変わり目の段取りと、管理・システムの設定、保存が競合したときの窓。
+   管理・システムと、保存が競合したときの窓。年度の変わり目の段取りは newyear.js。
 ================================================================== */
-
-/* ── 新年度の設定 ────────────────────────────
-   **4月に開いたとき、何を、どの順でやるかを1画面で出す。**
-
-   検査（checkYear）は「足りないもの」を名指しするが、順序を持たない。
-   年度初めにやることは順序が要る ── 前年度を消す前に複製する、
-   クラスを直す前に基本時間割を入れても意味が無い。ここは手順の側。
-
-   **判定はサーバが持つ。** 画面が判定すると、判定が2か所に分かれて、
-   片方だけ直したときに画面と検査が食い違う。 */
-let nySt = null;
-
-/* 未了かどうかだけを、静かにみに行く。**立ち上がりで1回。**
-   左メニューに出すかどうかがこれで決まる（4/1 から、済むまで出す）。 */
-function pollNewYear(){
-  if(!Backend.isGas()) return;
-  Backend.yearSetup(r => { nySt = r; paintNewYear(); }, () => {});
-}
-function paintNewYear(){
-  const b = $("navNewYear");
-  /* off ＝ この画面を使い始める前の年度。**知らせを出さない。**
-     いまさら「未了」と出しても、やることは無いのに橙色だけが消えない */
-  if(b) b.hidden = !(nySt && !nySt.done && !nySt.off);
-  const h = $("nyHint");
-  if(h) h.textContent = !nySt ? ""
-    : nySt.off  ? fy() + "年度は、この画面を使い始める前の年度です"
-    : nySt.done ? fy() + "年度は、全部済んでいます"
-                : "まだ " + nySt.ng + " 件あります";
-}
-
-function openNewYearDlg(){
-  $("nyYear").textContent = fy() + "年度";
-  if(!Backend.isGas()){
-    $("nyStat").textContent = "手元では判定できない（シートを見ないと分からない）";
-    $("nyOut").innerHTML = "";
-    $("nyDlg").showModal();
-    return;
-  }
-  setMsg($("nyStat"), "読んでいます…");
-  $("nyOut").innerHTML = "";
-  $("nyDlg").showModal();
-  loadNewYear();
-}
-function loadNewYear(){
-  Backend.yearSetup(r => { nySt = r; drawNewYear(); paintNewYear(); },
-                    why => { $("nyStat").textContent = why; });
-}
-
-/* 押す先。**画面のどの窓を開くか。** 閉じて開き直させない
-   （閉じると、どこまでやったか分からなくなる） */
-const NY_ACT = {
-  admin:   {label:"過去年度の保管を開く", go: () => { $("nyDlg").close(); openAdminDlg(); }},
-  roster:  {label:"学級編成を開く",   go: () => { $("nyDlg").close(); openRosterDlg(); }},
-  base:    {label:"基本時間割を開く", go: () => { $("nyDlg").close(); openBaseDlg(); }},
-  tanpopo: {label:"たんぽぽを開く",   go: () => { $("nyDlg").close(); openView({kind:"tanpopo"}); }},
-  ab:      {label:"A週の起点を直す",   go: () => openAbDlg()},
-  events:  {label:"行事表を貼り替える", go: () => openEventsDlg()},
-  plan:    {label:"週案シートを作る",   go: () => makePlanSheets()}
-};
-const NY_MARK = {ok:"できている", warn:"見て置く", ng:"これから"};
-
-/* **手順は、次の一手を1つだけ大きく出す。**
-   年度初めにこれをやるのは、たいてい今年その学校へ来た人。
-   12件を並べて「どれからでもどうぞ」と出すと、どこから手を付けるかで
-   まず止まる。上から順に、いま押すものだけを開いておく。 */
-function drawNewYear(){
-  const r = nySt;
-  $("nyStat").innerHTML = r.off
-    ? "<b>" + r.year + "年度は、この画面を使い始める前の年度です。</b>"
-      + "知らせは出しません（" + r.from + "年度から出します）。下は参考です。"
-    : r.done
-    ? "<b>全部できています。</b>左メニューの知らせは消えます。"
-    : "<b>後 " + r.ng + " つです。</b>上から順にやってください。"
-      + "全部できるまで、左メニューに出し続けます。";
-
-  const box = [];
-  /* いま押す1件を、いちばん上に大きく出す */
-  const nx = r.off ? null : r.items.filter(x => x.key === r.next)[0];
-  if(nx){
-    const act = NY_ACT[nx.act];
-    box.push("<div class='nynext'>"
-      + "<div class='nynhd'>つぎにやること</div>"
-      + "<div class='nynttl'>" + escText(nx.label) + "</div>"
-      + "<p class='nynwhy'>" + escText(nx.why) + "</p>"
-      + (nx.detail ? "<p class='nyndet'>" + escText(nx.detail) + "</p>" : "")
-      + (nx.fix ? "<p class='nynfix'><b>やり方：</b>" + escText(nx.fix) + "</p>" : "")
-      + "<p class='nynundo'>" + nyUndo(nx.undo) + "</p>"
-      + "<div class='nynact'>"
-      + (nx.hand
-         ? "<button class='btn go nyntick' data-k='" + escText(nx.key) + "'>"
-           + "できたので、済にする</button>"
-         : "")
-      + (act ? "<button class='btn" + (nx.hand ? "" : " go") + " nygo' data-a='"
-             + escText(nx.act) + "'>" + escText(act.label) + "</button>" : "")
-      + "<span class='nynmin'>目安 " + nx.mins + " 分</span>"
-      + "</div></div>");
-  }
-
-  /* 残りは表で。**済んだものは畳んでおく。** 見るものを減らす */
-  let group = "";
-  const rows = [];
-  for(const x of r.items){
-    if(x.group !== group){
-      group = x.group;
-      rows.push("<tr class='nygrp'><th colspan='4'>" + escText(group)
-        + (x.wait ? "<i>" + escText(x.wait) + "が済んでからです</i>" : "")
-        + "</th></tr>");
-    }
-    const act = NY_ACT[x.act];
-    const now = x.key === r.next;
-    rows.push("<tr class='" + x.level + (x.wait ? " later" : "") + (now ? " now" : "") + "'>"
-      + "<td class='nybox'>"
-      + (x.hand
-         ? "<input type='checkbox' class='nytick' data-k='" + escText(x.key) + "'"
-           + (x.level === "ok" ? " checked" : "") + (x.wait ? " disabled" : "")
-           + " aria-label='" + escText(x.label) + "'>"
-         : "<span class='nyauto'>" + (x.level === "ok" ? "✓" : x.level === "warn" ? "△" : "—")
-           + "</span>")
-      + "</td>"
-      + "<th>" + (now ? "<i class='nynow'>今ここ</i>" : "") + escText(x.label)
-      + (x.hand ? "<i class='nyhand'>自分で確かめて押す</i>" : "")
-      + "<i class='nywhy'>" + escText(x.why) + "</i></th>"
-      + "<td class='nyd'><span class='lv'>" + NY_MARK[x.level] + "</span>"
-      + escText(x.detail)
-      + (x.fix ? "<span class='fix'>" + escText(x.fix) + "</span>" : "")
-      + "<span class='undo'>" + nyUndo(x.undo) + "</span></td>"
-      + "<td class='nyg'>"
-      + (act ? "<button class='btn nygo' data-a='" + escText(x.act) + "'"
-             + (x.wait ? " disabled" : "") + ">" + escText(act.label) + "</button>" : "")
-      + "</td></tr>");
-  }
-  box.push("<table class='ny'>" + rows.join("") + "</table>");
-  $("nyOut").innerHTML = box.join("");
-
-  for(const b of $("nyOut").querySelectorAll(".nygo"))
-    b.onclick = () => NY_ACT[b.dataset.a].go();
-  for(const b of $("nyOut").querySelectorAll(".nyntick"))
-    b.onclick = () => nyTick(b.dataset.k, true);
-  for(const c of $("nyOut").querySelectorAll(".nytick"))
-    c.onchange = () => nyTick(c.dataset.k, c.checked, c);
-}
-/* 戻せるか。**戻せないものだけ、赤で名指しする。** */
-function nyUndo(s){
-  const no = String(s).indexOf("元に戻せません") >= 0;
-  return "<b class='" + (no ? "nyno" : "nyyes") + "'>"
-       + (no ? "⚠ 元に戻せない" : "◯ 元に戻せる") + "</b>"
-       + escText(String(s).replace(/\*\*/g, ""));
-}
-function nyTick(key, on, el){
-  const w = Wait.begin("記録しています", true);
-  if(el) el.disabled = true;
-  Backend.tickYearSetup(key, on,
-    r2 => { Wait.end(w); nySt = r2; drawNewYear(); paintNewYear(); },
-    why => { Wait.end(w); if(el){ el.disabled = false; el.checked = !el.checked; } toast(why); });
-}
-
-/* 週案シートを作る。**これまではエディタからしか走らせられなかった。**
-   手順の最後がエディタ頼みだと、そこで止まる。 */
-function makePlanSheets(){
-  if(!Wait.guard()) return;
-  const w = Wait.begin("週案シートを作っています", true);
-  Backend.setupPlanSheets(r => {
-    Wait.end(w);
-    toast("週案シートを " + ((r && r.made && r.made.length) || 0) + " 枚作った");
-    loadNewYear();
-  }, why => { Wait.end(w); toast(why); });
-}
 
 /* ── 年間行事計画表を貼り替える ───────────────── */
 let evRows = null;
@@ -226,8 +59,10 @@ function evGo(){
     $("evDlg").close();
     toast("年間行事計画表を貼り替えた（" + r.rows + " 行）"
         + (r.kept ? "　前の中身は「" + r.kept + "」に残してある" : ""));
-    /* 貼り替えたら、その年度をもう一度読む。**画面の行事も入れ替わる** */
-    location.reload();
+    /* 貼り替えたら、その年度をもう一度読む。**画面の行事も入れ替わる。**
+       準備の途中なら開き直さない（どこまでやったかを見失う） */
+    if($("nyDlg").open) Backend.rereadYear(() => { refreshBehind(); nySaved(); });
+    else location.reload();
   }, why => { Wait.end(w); $("evWarn").innerHTML = "<div class='box'>" + escText(why) + "</div>"; });
 }
 
@@ -270,7 +105,6 @@ function openAdminDlg(){
     "週案 " + APP_VERSION + "（" + (BUILD_DATE || "日付なし") + "）／"
     + (b.gas ? "本番" : "手元") + "／" + fy() + "年度";
   $("ckOut").innerHTML = "";
-  drawArchive();
   $("ckStat").textContent = b.gas ? "" : "手元では検査できない（シートを読まないと分からない）";
   $("ckGo").disabled = !b.gas;
   $("adminDlg").showModal();
@@ -281,7 +115,7 @@ function openAdminDlg(){
 const CK_MARK = {ng:"要る", warn:"見る", ok:"よい"};
 function drawCheck(r){
   $("ckStat").textContent = r.ng ? "足りないものが " + r.ng + " 件ある"
-                          : r.warn ? "見て置組ものが " + r.warn + " 件"
+                          : r.warn ? "見ておくものが " + r.warn + " 件"
                                    : "そろっている";
   $("ckOut").innerHTML =
     "<table class=\"ck\">" + r.items.map(x =>
@@ -311,9 +145,15 @@ function runCheck(){
    まとめると、確かめずに消せてしまう。 */
 let arChecked = null;          /* 照合の通った {year, url}。ここが埋まるまで消させない */
 
-function drawArchive(){
+/* year を渡すと、その年度をすぐ数える（新年度の準備から開いたとき） */
+function openArcDlg(year){
+  drawArchive(year);
+  $("arcDlg").showModal();
+  if(year) arRunCount();
+}
+function drawArchive(year){
   const b = Backend.info();
-  $("arYear").value = fy() - 1;             /* 既定は「1つ前の年度」 */
+  $("arYear").value = year || fy() - 1;     /* 既定は「1つ前の年度」 */
   $("arYear").disabled = !b.gas;
   $("arCount").disabled = !b.gas;
   $("arStat").textContent = b.gas ? "" : "手元では保管できない";
@@ -353,6 +193,21 @@ function arRunCount(){
       $("arStat").textContent = y + "年度の週案は1行もない。保管するものがない";
       return;
     }
+    /* **まだ使っている週があるうちは進ませない。** 消すと、その週に誰も書けなくなる。
+       4/1 が木曜なら、4/1・4/2 は前の年度の最後の週に入っている */
+    const open = firstMonday(y + 1);
+    if(iso(new Date()) < open){
+      $("arStat").textContent = y + "年度はまだ使っている週がある。保管は "
+        + md(parseISO(open)) + "(月) から";
+      return;
+    }
+    /* 元のファイルを開けるのは管理者だけ。**ほかの人には、頼む相手を出す** */
+    $("arCopyDo").hidden = !r.copyUrl;
+    if(r.copyUrl) $("arCopy").href = r.copyUrl;
+    $("arCopyAsk").hidden = !!r.copyUrl;
+    $("arKeepers").textContent = (r.keepers || []).map(whoName).join("・") || "このサイトを置いた人";
+    $("arOwnerRow").hidden = !r.owner;
+    $("arOwner").textContent = r.owner || "";
     $("arFile").textContent = r.file;
     $("arName").textContent = "週案 保存 " + r.year + "年度";
     $("arStep2").hidden = false;
@@ -399,6 +254,7 @@ function arRunPurge(){
     $("arStep4").hidden = true;
     arChecked = null;
     paintArchive();
+    nySaved();
     toast(r.year + "年度を保管した。本体のURLは変わっていない");
   }, why => {
     Wait.end(w);

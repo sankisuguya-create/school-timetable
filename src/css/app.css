@@ -1009,62 +1009,6 @@ dialog::backdrop{background:rgba(20,28,38,.42)}
 @keyframes nyglow{0%,100%{opacity:0}50%{opacity:.75}}
 .nav.ny:hover{background:#FFEFDD}
 
-/* つぎにやること。**1件だけを大きく出す。**
-   12件を並べて「どれからでもどうぞ」と出すと、どこから手を付けるかでまず止まる。 */
-.nynext{border:2px solid var(--ink-link);border-radius:var(--r);background:var(--tint);
-  padding:14px 16px;margin:10px 0 14px}
-.nynhd{font-size:11px;letter-spacing:.1em;color:var(--ink-link);font-weight:700}
-.nynttl{font-size:18px;font-weight:700;line-height:1.4;margin-top:3px}
-.nynwhy{margin:6px 0 0;font-size:12.5px;color:var(--tx);line-height:1.75}
-.nyndet{margin:4px 0 0;font-size:12.5px;color:var(--tx-sub);line-height:1.75}
-.nynfix{margin:6px 0 0;font-size:12.5px;line-height:1.75;
-  background:var(--card);border-radius:var(--r-sm);padding:7px 10px}
-.nynundo{margin:6px 0 0;font-size:12px;color:var(--tx-sub);line-height:1.7}
-.nynact{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
-.nynmin{font-size:11.5px;color:var(--tx-sub)}
-/* 戻せるか。**戻せないものだけ、色と印で名指しする。**
-   色だけに頼らず ⚠ と字を必ず添える */
-.nyyes{color:#1B7F4B;margin-right:5px;white-space:nowrap}
-.nyno{color:var(--cat-clash);margin-right:5px;white-space:nowrap}
-
-table.ny{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
-table.ny th,table.ny td{border-bottom:1px solid var(--line-soft);
-  padding:7px 8px;text-align:left;vertical-align:top}
-table.ny tr.nygrp th{background:var(--bg);font-size:12px;color:var(--tx-sub);
-  border-bottom:1px solid var(--line);padding:8px}
-table.ny td.nybox{width:32px;text-align:center}
-/* 手順の名前は折り返させない幅を取る。**細くすると1行の見出しが4行になる。** */
-table.ny>tbody>tr>th{width:31%}
-table.ny td.nyd{width:44%}
-table.ny td.nyg{width:1%;white-space:nowrap}
-table.ny .nyauto{color:var(--tx-sub);font-size:14px}
-table.ny tr.ok .nyauto{color:#1B7F4B}
-table.ny .nyhand{display:block;font-style:normal;font-size:11px;
-  color:var(--cat-grade);font-weight:700}
-table.ny .lv{display:inline-block;min-width:2.4em;margin-right:6px;
-  font-size:11px;font-weight:700;padding:1px 6px;border-radius:99px;
-  border:1px solid var(--line);color:var(--tx-sub)}
-table.ny tr.ok  .lv{border-color:#1B7F4B;color:#1B7F4B}
-table.ny tr.ng  .lv{border-color:var(--cat-clash);color:var(--cat-clash)}
-table.ny tr.ng  th{color:var(--cat-clash)}
-table.ny .fix{display:block;color:var(--tx-sub);margin-top:2px}
-table.ny .undo{display:block;color:var(--tx-sub);margin-top:3px;font-size:11.5px;
-  line-height:1.65}
-/* なぜ要るか。**見出しのすぐ下に置く。** 別の列に置くと、字が横に離れて対応しない */
-table.ny .nywhy{display:block;font-style:normal;font-weight:400;font-size:11.5px;
-  color:var(--tx-sub);margin-top:3px;line-height:1.65}
-table.ny tr.now th{background:var(--tint)}
-table.ny .nynow{display:inline-block;font-style:normal;font-size:10.5px;font-weight:700;
-  color:#fff;background:var(--ink-link);border-radius:99px;padding:1px 7px;margin-right:6px}
-/* まだ順番でない段。**止めるのではなく、順番でないと言う。**
-   急ぎで飛ばす年はある。押せなくするより、順番を見せるほうが早く終わる */
-/* まだ順番でない段。**クラス名を .wait にしない。**
-   処理中の全面表示が .wait{position:fixed} を持っているので、
-   同じ名前を表の行に付けると、その行だけ画面の別の場所へ飛ぶ。 */
-table.ny tr.later th,table.ny tr.later td{opacity:.55}
-table.ny tr.nygrp i{font-style:normal;font-weight:400;margin-left:8px;
-  color:var(--cat-grade)}
-.nytick{width:17px;height:17px}
 .dlg.wide{min-width:min(860px,92vw)}
 
 /* ── 行事計画の段階の入口（js/impflow.js）────────────
@@ -1102,6 +1046,29 @@ table.ny tr.nygrp i{font-style:normal;font-weight:400;margin-left:8px;
 table.tp tr.ipsep th{position:static;text-align:left;font-weight:700}
 table.tp tr.over td{background:var(--warn-bg,#FFF4E5)}
 
+a.btn{color:inherit;text-decoration:none}
+
+/* ── 新年度の準備（js/newyear.js）──────────────
+   窓と入口は上の evflow・ipstep と同じ。違うのは段が5つあることと、中の項目の並び */
+.nyhead{display:flex;align-items:center;gap:12px;flex:none;min-height:36px;margin-bottom:4px}
+.nyhead h2{margin:0}
+#nyStat{font-size:13px;font-weight:700;color:var(--tx-sub)}
+.ipsteps.ny5{grid-template-columns:repeat(5,minmax(0,1fr));flex:none}
+.ny5 .ipstep b,.ny5 .ipstep span{overflow:hidden;text-overflow:ellipsis}
+/* 1項目1行。**ボタンの右端と幅をそろえる**（段を移っても押す所が動かない） */
+.nyit{display:flex;align-items:center;gap:10px;min-height:64px;padding:8px 4px;
+  border-bottom:1px solid var(--line-soft)}
+.nymk{width:1.4em;text-align:center;font-weight:700;color:var(--tx-sub)}
+.nyit.ok .nymk,.nyit.skip .nymk{color:#1B7F4B}
+.nytx{flex:1;min-width:0}
+.nytx b{font-size:14px}
+.nytx p{margin:2px 0 0;font-size:13px;line-height:1.5}
+.nytx p.hint{font-size:12px}
+.nyit .btn{flex:none;min-width:10.5em}
+.nyit .btn[data-skip]{min-width:0}
+.nyit.wait .nytx{color:var(--tx-sub)}
+.nyflow .end .btn{min-width:16em}
+
 /* ── たんぽぽの出す先 ───────────────────────── */
 .tptline{display:flex;align-items:center;gap:10px;flex-wrap:wrap;
   padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-sm);
@@ -1124,7 +1091,6 @@ table.tpttbl input[type=text]{width:100%;box-sizing:border-box}
   border:1px solid var(--line);border-radius:var(--r-sm);padding:8px}
 
 @media (max-width:640px){
-  table.ny td.nyg{white-space:normal}
   .dlg.wide{min-width:0}
 }
 

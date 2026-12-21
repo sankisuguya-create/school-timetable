@@ -48,14 +48,27 @@ function okAnswer(yes){
    閉じるとき直しが残っていれば「入れる／捨てる」を聞く。 */
 let rsDraft = null;     /* 下書き。null のときは窓を開いていない */
 let rsDirty = false;    /* 下書きに未反映の直しがある */
+let rsAsk = false;      /* まだ決めていない年度。**直していなくても、押したら入れる** */
 let rsCloseWired = false;
 
+/* **まだ決めていない年度は、前の年度の形から始める。** この端末で前の年度を
+   開いたことが無くても、シートから読んでくる */
 function openRosterDlg(){
-  const Yr = Y();
-  rsDraft = {classes: clone(Yr.classes || {}),
-             specials: clone(Yr.specials || []),
-             week1: Yr.week1 || ""};
+  if(Y().rosterOwn === false) return Backend.ensurePrevYear(prev =>
+    /* 前の年度も決めていなければ、写す意味が無い（同じ既定の形が出るだけ） */
+    openRoster_(prev && prev.rosterOwn !== false ? prev : null));
+  openRoster_(null);
+}
+function openRoster_(prev){
+  const Yr = Y(), src = prev || Yr;
+  rsDraft = {classes: clone(src.classes || {}),
+             specials: clone(src.specials || []),
+             week1: prev ? firstMonday(fy()) : Yr.week1 || ""};
   rsDirty = false;
+  rsAsk = Yr.rosterOwn === false || $("nyDlg").open;
+  $("rsFrom").hidden = !prev;
+  $("rsFrom").textContent = (fy() - 1) + "年度と同じ形が入っている。違う所だけ直す。";
+  $("rsSave").textContent = rsAsk ? "この形で決める" : "保存して閉じる";
   if(!rsCloseWired){
     rsCloseWired = true;
     /* 閉じ方が何であれ（✕・Esc・外側）ここへ来る。
@@ -81,14 +94,14 @@ function applyRosterDraft_(d){
   Yr.classes  = clone(d.classes);
   Yr.specials = clone(d.specials);
   if(d.week1) Yr.week1 = d.week1;
-  save(); Backend.saveRoster();
+  save(); Backend.saveRoster(true);
   afterRosterChange();
 }
 /* 「まだ入れていません」を出す。未反映のときだけ保存を強調する */
 function paintRsSave(){
   if(!$("rsSave")) return;
   $("rsStat").textContent = rsDirty ? "まだ入れていません" : "";
-  $("rsSave").classList.toggle("go", rsDirty);
+  $("rsSave").classList.toggle("go", rsDirty || rsAsk);
 }
 /* ── 教科の表し方 ────────────────────────────
    **紙の字・時数の1文字・たんぽぽの字を、1つの表で直す。**
@@ -552,9 +565,35 @@ const HELP = {
        + "年度の後半は読む週が増えるので、月末・学期末に1回押す使い方です。"]},
   tally: {t:"時数をコピー",
     b:["<b>今の1週間を、Excel の時数集計表に貼れる形でコピーします。</b>"]},
-  newyear: {t:"新年度設定",
-    b:["<b>年度の初めの作業を順に並べた画面です。</b>",
-       "元に戻せない操作は ⚠ が付いた1つだけで、押す前に必ず確認が入ります。"]},
+  newyear: {t:"新年度の準備",
+    b:["<b>年度の初めの作業を5つの段に分けた画面です。</b>どの段からでも始められます。",
+       "元に戻せない操作は、前年度の保管の最後にある1つだけです。"]},
+  /* 新年度の準備の項目。**なぜ要るか・元に戻せるか。** 面にはいつも出さない */
+  ny_arc: {t:"前年度の週案を保管する",
+    b:["残したままでも動きますが、年々重くなって保存に時間がかかるようになります。",
+       "複製したファイルが保管庫になります。<b>最後の「本体から消す」だけは元に戻せません。</b>"
+       + "消す前に、複製と中身が合っているかを自動で突き合わせます。"]},
+  ny_roster: {t:"クラス・専科・第1週の月曜",
+    b:["ここが元になって、担任が開くクラスの一覧ができます。",
+       "第1週の月曜は、時数集計表のシート名（第◯週）の起点です。",
+       "いつでも直せます。前の年度の編成は変わりません。"]},
+  ny_tanpopo: {t:"たんぽぽの交流級",
+    b:["たんぽぽ時間割へ出す列が、ここで決まります。", "いつでも直せます。"]},
+  ny_target: {t:"たんぽぽ時間割の出す先",
+    b:["週案を書き入れる先のファイルです。前の年度のままなら、去年のファイルに出ます。",
+       "いつでも直せます。向こうのファイルは消えません。"]},
+  ny_base: {t:"基本時間割",
+    b:["担任が週を開いたとき、初めに出るのがこれです。空だと白い紙が出ます。",
+       "いつでも直せます。前の年度の基本時間割は変わりません。"]},
+  ny_events: {t:"年間行事計画表",
+    b:["入れると、その日の見出しに行事名が出ます。",
+       "貼り替える前の中身は別のシートに残すので、戻せます。"]},
+  ny_variant: {t:"A週・B週",
+    b:["1週ずれたまま使うと、週案・たんぽぽへ出したぶん・時数が全部ずれます。",
+       "いつでも直せます。"]},
+  ny_plan: {t:"クラスごとの週案シート",
+    b:["無くても、書いた時に自動で作られます。先に作ると、初めの1人が待たずに済みます。",
+       "何度押しても、あるシートには触りません。"]},
   tanpopo: {t:"たんぽぽ",
     b:["<b>組の並びや人数は右上の「組分けを直す」で変えます</b>（年度の初めと転入出のときだけ）。",
        "クラスの印は、担任の<b>「たんぽぽに提出」ボタン</b>で決まります。「済」＝提出ずみ、「未」＝まだ、「変未」＝提出のあとに直していて再提出まだ、「変」＝再提出ずみで出し直しが要ります。<b>チップを押すと、そのクラスの面を開きます。</b>",

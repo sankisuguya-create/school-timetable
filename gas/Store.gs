@@ -306,7 +306,11 @@ const Store = (function(){
     let week1 = "";
     for(const r of Sheets.readAll("年設定").rows)
       if(String(r["年度"]) === String(year) && r["第1週の月曜"]) week1 = ymd(r["第1週の月曜"]);
-    return {classes, specials, week1, tanpopo};
+    /* own ＝ この年度の行があるか。**年度が空の既定の行で補っているだけなら false。**
+       画面はこれを見て、前年度の形から始める（→ src/js/dialogs.js openRosterDlg） */
+    const own = Sheets.readAll("クラス").rows
+      .some(r => String(r["年度"] || "").trim() === String(year));
+    return {classes, specials, week1, tanpopo, own};
   }
   /* 「担当学年」の書き方をそろえる。`3,4,5,6` `3・4` `3〜6` `3年〜6年` を通す。
      **画面側にも同じものがある**（src/js/store.js の spGrades_）。GAS と画面は
@@ -1005,7 +1009,7 @@ const Store = (function(){
     const own = Sheets.readAll("クラス").rows
       .filter(x => String(x["年度"] || "").trim() === String(y));
     if(!cls.length)
-      say("ng", "クラス", "1つも読めない", "「クラス」シートに学年とクラスを入れる");
+      say("ng", "クラス", "1つも読めない", "「新年度の準備」の「クラス・専科」で入れる");
     else if(!own.length)
       say("warn", "クラス", cls.length + "組（年度の欄が空の行を使っている）",
           y + " の行を作ると、来年度そのまま持ち越さずに済む");
@@ -1060,7 +1064,7 @@ const Store = (function(){
     else say("ok", "基本時間割", cls.length + "組ぶん入っている", "");
 
     /* 6. 年設定（第1週の月曜）。**ここが空だと週番号が出ない。** */
-    if(!r.week1) say("warn", "年設定", "第1週の月曜が空", "「年設定」シートに " + y + " の行を作る");
+    if(!r.week1) say("warn", "年設定", "第1週の月曜が空", "「新年度の準備」の「クラス・専科」で入れる");
     else say("ok", "年設定", "第1週の月曜 " + r.week1, "");
 
     /* 7. たんぽぽ */
@@ -1090,7 +1094,7 @@ const Store = (function(){
       .concat(cls.map(c => Sheets.planName("home", c)));
     const miss = want.filter(n => have.indexOf(n) < 0);
     if(miss.length) say("warn", "週案シート", miss.length + "枚が未作成",
-                        "エディタから setupPlanSheets を1回走らせる（書けば自動でも作られる）");
+                        "「新年度の準備」の「確かめる」で作れる（書けば自動でも作られる）");
     else say("ok", "週案シート", want.length + "枚そろっている", "");
 
     const ng   = items.filter(x => x.level === "ng").length;
@@ -2136,18 +2140,14 @@ const Store = (function(){
      年度初めにやることは順序が要る（前年度を消す前に複製する、
      クラスを直す前に基本時間割を入れても意味が無い）。ここは手順の側。
 
-     判定できるものは checkYear の結果をそのまま使う。**二重に書かない**
-     （判定を2か所に書くと、片方だけ直したときに画面が食い違う）。
-     人しか判定できない2つだけ「新年度設定」シートに記録する。 */
+     人が決めたことだけを「新年度設定」シートに記録する（下の MARKS）。 */
 
-  /* 人が押して記録する手順。ここに無いものは機械が判定する */
-  /* 見出しは「これからやること」の形に書く。**過去形にしない。**
-     「複製した」と出ていると、済んだものが並んでいるように読める。
-     押すボタンの側だけ「できたので、済にする」にする。 */
-  const HAND = {
-    "arc.copy": "ドライブで、このファイルを丸ごと複製する",
-    "specials": "専科の担当を、新しい年度の人に直す"
-  };
+  /* 記録できるもの。**機械が見て分かるものは入れない。**
+       roster  学級編成の窓で「この形で決める」を押した。前年と同じ形でも押す
+               （行があるだけでは、確かめて決めたのか、写しただけかが分からない）
+       skip.*  「今年は使わない」「このままでよい」と人が決めた。
+               **未設定のものは残りに数える。外せるのは、こう決めたときだけ** */
+  const MARKS = ["roster", "skip.tanpopo", "skip.base", "skip.events", "skip.variant"];
 
   function ticks(year){
     const out = {};
@@ -2159,20 +2159,25 @@ const Store = (function(){
     }
     return out;
   }
-  function tickYearSetup(year, key, on){
-    if(!HAND[key]) throw new Error("記録できない手順です（" + key + "）");
+  /* 1行書く。**ロックは呼ぶ側が取る** */
+  function mark_(year, key, on){
+    if(!Sheets.sheet("新年度設定")) Sheets.setup();     /* まだ無い学校でも書ける */
+    const me = Gate.check().email;
+    const when = Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd HH:mm");
+    const had = ticks(year)[key];
+    const obj = {"年度": +year, "項目": key, "済": !!on,
+                 "記録した人": on ? me : "", "記録した日時": on ? when : ""};
+    if(had) Sheets.setRow("新年度設定", had.row, obj);
+    else Sheets.appendObjs("新年度設定", [obj]);
+  }
+  function tickYearSetup(year, key, on, today, arcRows){
+    if(MARKS.indexOf(key) < 0) throw new Error("記録できない手順です（" + key + "）");
     const lock = LockService.getScriptLock();
     lock.waitLock(20000);
     try{
-      const me = Gate.check().email;
-      const when = Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd HH:mm");
-      const had = ticks(year)[key];
-      const obj = {"年度": +year, "項目": key, "済": !!on,
-                   "記録した人": on ? me : "", "記録した日時": on ? when : ""};
-      if(had) Sheets.setRow("新年度設定", had.row, obj);
-      else Sheets.appendObjs("新年度設定", [obj]);
+      mark_(year, key, on);
       SpreadsheetApp.flush();
-      return yearSetup(year);
+      return yearSetup(year, today, arcRows);
     }finally{ lock.releaseLock(); }
   }
 
@@ -2182,7 +2187,7 @@ const Store = (function(){
      ずれたまま使うと、書いた週案・たんぽぽへ出したぶん・時数が全部ずれる。 */
   function variantFit(year){
     const anchor = String(readConfig()["A週の起点の月曜"] || "").trim();
-    if(!anchor) return {level:"warn", detail:"起点が空", fix:"新年度の設定から入れる"};
+    if(!anchor) return {level:"warn", detail:"起点が空", fix:"「新年度の準備」の「行事・A/B週」から入れる"};
     const a = new Date(anchor.slice(0,4), +anchor.slice(5,7) - 1, +anchor.slice(8,10));
     if(isNaN(a.getTime()))
       return {level:"warn", detail:"起点「" + anchor + "」が読めない", fix:"2026-09-07 の形で入れる"};
@@ -2194,21 +2199,20 @@ const Store = (function(){
       if(w !== "A" && w !== "B") continue;
       const p = d.split("-");
       const day = new Date(+p[0], +p[1] - 1, +p[2]);
-      const n = Math.round((mondayOf_(day) - mondayOf_(a)) / (7 * 86400000));
-      const mine = ((((n % 2) + 2) % 2) === 0) ? "A" : "B";
+      const mine = variantAt_(anchor, day);
       if(mine === w) same++;
       else { diff++; if(!sample) sample = d + " は行事表が" + w + "週・こちらは" + mine + "週"; }
     }
     if(!same && !diff)
-      return {level:"warn", detail:"行事表に週の欄が無い（起点 " + anchor + "）",
+      return {level:"warn", anchor, detail:"行事表に「週」の欄が無いので、照合していない",
               fix:"行事表の「週」欄を入れると、ここで照合できる"};
     if(diff > same)
-      return {level:"ng", detail:"行事表と食い違う（合 " + same + "・違 " + diff + "）。" + sample,
-              fix:"新年度の設定から、起点の月曜を1週動かす"};
+      return {level:"ng", anchor, detail:"行事表と食い違う（合 " + same + "・違 " + diff + "）。" + sample,
+              fix:"「新年度の準備」の「行事・A/B週」から、起点の月曜を1週動かす"};
     if(diff)
-      return {level:"warn", detail:same + " 日は合い、" + diff + " 日が違う。" + sample,
+      return {level:"warn", anchor, detail:same + " 日は合い、" + diff + " 日が違う。" + sample,
               fix:"行事表の側の書き間違いでないか見る"};
-    return {level:"ok", detail:same + " 日ぶん、行事表と合っている（起点 " + anchor + "）", fix:""};
+    return {level:"ok", anchor, detail:same + " 日ぶん、行事表と合っている（起点 " + anchor + "）", fix:""};
   }
   function mondayOf_(d){
     const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -2306,136 +2310,154 @@ const Store = (function(){
     }finally{ lock.releaseLock(); }
   }
 
-  /* 手順。**上から順にやる。** */
-  function yearSetup(year){
+  /* その年度の第1週の月曜（4/1 以降で初めの月曜）。画面の firstMonday と同じ決まり */
+  function firstMonday_(y){
+    const d = new Date(y, 3, 1);
+    d.setDate(d.getDate() + ((8 - (d.getDay() || 7)) % 7));
+    return d;
+  }
+  const mdw_ = d => (d.getMonth() + 1) + "/" + d.getDate() + "(" + DOW_[d.getDay()] + ")";
+
+  /* 新年度の準備。**段（stages）と、段の中の項目（items）を返す。**
+
+     項目の level
+       ok    できている
+       ng    残っている（人がやることがある）
+       wait  まだ始められない。state に、いつ・何が済むと始められるかを書く
+       skip  人が「今年は使わない」「このままでよい」と決めた
+
+     **残り（left）は ng と wait の数。** 前は「見て置く」を数えていなかったので、
+     行事表もたんぽぽも空のまま「全部できています」と出ていた。
+
+     **段どうしは止め合わない。** 新しい年度の編成は前の年度の行に触らない
+     （writeRoster はその年度の行だけを入れ替える）ので、前年度の保管が
+     済んでいなくても先へ進める。止めるのは、本当に前が要るものだけ
+     （クラスが決まらないと、たんぽぽも週案シートも作れない）。
+
+     today   画面の今日（yyyy-MM-dd）。無ければサーバの今日
+     arcRows 前に数えた前年度の行数。渡せば数え直さない（全シートを読むので遅い） */
+  function yearSetup(year, today, arcRows){
     const y = +year, prev = y - 1;
-    const ck = checkYear(y);
+    const now = String(today || Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd"));
+    const ck = checkYear(y), tk = ticks(y), r = readRoster(y);
     const by = {};
     for(const x of ck.items) if(!by[x.what]) by[x.what] = x;
-    const tk = ticks(y);
+    const cls = Object.keys(r.classes).reduce(function(a, g){ return a.concat(r.classes[g]); }, []);
+    const start = firstMonday_(y);
+    const names = a => a.slice(0, 6).join("・") + (a.length > 6 ? " ほか" + (a.length - 6) + "組" : "");
+
     const items = [];
-    /* 1件ぶんの手順。**画面が判断しなくてよいように、ここで全部持たせる。**
-       year setup をやるのは、たいてい今年その学校へ来た人。
-       「何を」だけ出して「なぜ・どうなる・戻せるか」を出さないと、
-       押してよいのか分からないまま止まるか、分からないまま押す。
-         why  なぜ要るか（やらないと何が起きるか）
-         undo 元に戻せるか。**戻せないものはここで名指しする**
-         mins かかる目安
-         act  画面のどの窓を開くか（画面側の NY_ACT と同じ名前） */
-    const put = (key, group, label, level, detail, fix, act, why, undo, mins) =>
-      items.push({key, group, label, level, detail, fix, act,
-                  why: why || "", undo: undo || "", mins: mins || 0,
-                  hand: !!HAND[key],
-                  by: (tk[key] || {}).by || "", at: (tk[key] || {}).at || ""});
-    const from = (key, group, label, what, act, why, undo, mins) => {
-      const x = by[what] || {level:"warn", detail:"判定できなかった", fix:""};
-      put(key, group, label, x.level, x.detail, x.fix, act, why, undo, mins);
+    /* skip ＝ 外すときのボタンの字。**外してよいものにだけ付ける** */
+    const put = (key, stage, label, level, state, more) => {
+      const o = Object.assign({key, stage, label, level, state,
+                               detail:"", act:"", skip:"", by:"", at:""}, more || {});
+      const t = tk["skip." + key];
+      if(o.skip && level === "ng" && t && t.on){
+        o.level = "skip"; o.by = t.by; o.at = t.at;
+      }
+      items.push(o);
+      return o;
     };
 
-    /* ① 前年度を退避する。**複製は人の手。**
-       複製をコードで書かないので、コピー漏れが原理的に起きない */
+    /* 1 前年度の保管。**まだ使っている週があるうちは始めない**（消すと、その週に
+       誰も書けなくなる）。4/1 が木曜なら、4/1・4/2 は前の年度の最後の週に入る */
     const done = archiveDone(prev);
-    let cnt = null;
-    try{ cnt = archiveCount(prev); }catch(e){ cnt = null; }
-    const rows = cnt ? cnt.rows : 0;
-    put("arc.count", "① 前の年度を保管する", "前の年度に、どれだけ入っているかを数える",
-        "ok", done ? prev + "年度は保管ずみ"
-                   : (rows ? prev + "年度に " + rows + " 行（" + cnt.cells + " コマ）ある"
-                           : prev + "年度の週案は1行もない。保管するものがない"),
-        "", "admin",
-        "数えた行数とコマ数を、あとで複製と突き合わせます。ここが保管の物差しです。",
-        "数えるだけ。何も変わりません。", 1);
-    const need = !done && rows > 0;
-    const cp = tk["arc.copy"];
-    put("arc.copy", "① 前の年度を保管する", HAND["arc.copy"],
-        (!need || (cp && cp.on)) ? "ok" : "ng",
-        !need ? "保管するものがない"
-              : (cp && cp.on) ? "済（" + cp.by + "　" + cp.at + "）"
-                              : "Googleドライブでこのファイルを右クリック →「コピーを作成」→ "
-                                + "名前を「週案 保存 " + prev + "年度」に直す",
-        need ? "できたら、コピーのURLを「年度の退避」の欄に貼る" : "", "admin",
-        "複製はコードで作りません。人がドライブで作るので、コピー漏れが起きません。",
-        "コピーを作るだけ。元のファイルは何も変わりません。作りすぎても消せます。", 5);
-    put("arc.verify", "① 前の年度を保管する", "複製と、いまのファイルを突き合わせる",
-        (!need || done) ? "ok" : "ng",
-        !need ? "突き合わせるものがない" : done ? "突き合わせは通っている" : "まだ突き合わせていない",
-        need ? "「年度の退避」の［照合する］を押す。1枚でも合わなければ、次へ進めません" : "", "admin",
-        "1行でも欠けた複製で次へ進むと、消したぶんが本当に消えます。ここが最後の砦です。",
-        "見比べるだけ。何も変わりません。何度でもやり直せます。", 1);
-    put("arc.purge", "① 前の年度を保管する", "いまのファイルから、前の年度の行を消す",
-        (!need || done) ? "ok" : "ng",
-        done ? "保管ずみ（" + done.at + "　" + done.by + "）"
-             : !need ? "消すものがない" : rows + " 行が、いまのファイルに残っている",
-        need ? "突き合わせが通ってから、年度を打ち込むと押せるようになります" : "", "admin",
-        "残したままでも動きますが、年々重くなって保存に時間がかかるようになります。",
-        "**ここだけは元に戻せません。**押した直後にもう一度突き合わせるので、"
-        + "そのあいだに誰かが書いた行があれば1行も消しません。"
-        + "消えるのは前の年度の週案の行だけで、複製にはそのまま残っています。", 2);
+    const early = now < ymd(start);
+    const rows = done || early ? 0
+               : (arcRows !== undefined && arcRows !== null) ? +arcRows : archiveCount(prev).rows;
+    put("arc", "arc", prev + "年度の週案を保管する",
+        done ? "ok" : early ? "wait" : rows ? "ng" : "ok",
+        done ? "保管ずみ（" + done.at.slice(0, 10) + "）"
+             : early ? mdw_(start) + "から" : rows ? rows + "行が残っている" : "保管するものがない",
+        {act:"arc", rows: rows,
+         detail: early && !done ? "今週はまだ" + prev + "年度。先に次の段へ進んでよい" : ""});
 
-    /* ② 新年度のかたちを入れる */
-    from("roster", "② 新しい年度のかたちを入れる", "クラスの数と名前を、新しい年度に直す",
-         "クラス", "roster",
-         "ここが元になって、担任が開くクラスの一覧ができます。空だと誰も開けません。",
-         "戻せます。前の年度の行はそのまま残るので、上書きにはなりません。", 10);
-    const sp = tk["specials"];
-    put("specials", "② 新しい年度のかたちを入れる", HAND["specials"],
-        (sp && sp.on) ? "ok" : "ng",
-        (sp && sp.on) ? "済（" + sp.by + "　" + sp.at + "）"
-                      : "いまの専科：" + ((by["専科"] || {}).detail || "—"),
-        "［学級編成をひらく］の「専科」で、担当のメールを新しい人に直す", "roster",
-        "担当が前の人のままだと、その先生の画面に自分の専科の週が出ません。",
-        "戻せます。書き直すだけです。", 3);
-    from("week1", "② 新しい年度のかたちを入れる", "第1週の月曜日を入れる", "年設定", "roster",
-         "時数集計表のシート名（第◯週）が、ここから決まります。",
-         "戻せます。書き直すだけです。", 1);
-    from("base", "② 新しい年度のかたちを入れる", "基本時間割を、A週・B週とも入れる",
-         "基本時間割", "base",
-         "担任が週を開いたとき、初めに出るのがこれです。空だと真っ白な紙が出ます。",
-         "戻せます。前の年度の行はそのまま残ります。", 30);
+    /* 2 クラス・専科 */
+    const set = r.own && !!(tk.roster && tk.roster.on);
+    const w1 = r.week1 ? r.week1.split("-") : null;
+    put("roster", "form", "クラス・専科・第1週の月曜", set ? "ok" : "ng",
+        !set ? (r.own ? "まだ確かめていない" : y + "年度はまだ決めていない")
+             : cls.length + "組・専科" + r.specials.length
+               + (w1 ? "・第1週 " + (+w1[1]) + "/" + (+w1[2]) : ""),
+        {act:"roster", detail: set ? "" : "窓を開いて、違う所だけ直して決める"});
+    const tpN = Object.keys(r.tanpopo).reduce(function(a, g){ return a + r.tanpopo[g].length; }, 0);
+    const tp = put("tanpopo", "form", "たんぽぽの交流級",
+        tpN ? "ok" : set ? "ng" : "wait",
+        tpN ? tpN + "人" : set ? "まだ1人も入っていない" : "クラスを決めると入れられる",
+        {act:"tanpopo", skip:"今年は使わない"});
+    const tg = tpTargets().filter(function(x){ return x.def; })[0];
+    if(tp.level !== "skip")
+      put("target", "form", "たんぽぽ時間割の出す先", tg ? "ok" : "ng",
+          tg ? tg.name : "まだ無い",
+          {act:"target", detail: tg ? "" : "たんぽぽ時間割のファイルのURLを貼る"});
 
-    /* ③ 外とつなぐ */
-    from("events", "③ ほかの表とつなぐ", "年間行事計画表を貼り替える", "年間行事", "events",
-         "行事が入っていると、その日の見出しに行事名が出ます。",
-         "戻せます。貼り替える前の中身は、別のシートに丸ごと残します。", 5);
+    /* 3 基本時間割 */
+    const bwarn = [], base = readBase(y, bwarn);
+    const has = (c, v) => !!(base[c] && base[c][v] && Object.keys(base[c][v]).length);
+    const noA = cls.filter(function(c){ return !has(c, "A"); });
+    const noB = cls.filter(function(c){ return has(c, "A") && !has(c, "B"); });
+    put("base", "base", "基本時間割（A週・B週）",
+        !cls.length ? "wait" : bwarn.length || noA.length || noB.length ? "ng" : "ok",
+        !cls.length ? "クラスを決めると入れられる"
+          : bwarn.length ? "読めない行が" + bwarn.length + "行"
+          : noA.length ? "空のクラスが" + noA.length + "組"
+          : noB.length ? "B週が空のクラスが" + noB.length + "組" : cls.length + "組ぶん",
+        {act:"base",
+         detail: bwarn.length ? bwarn.slice(0, 2).join(" ／ ") : names(noA.length ? noA : noB),
+         skip: !bwarn.length && !noA.length && noB.length ? "B週は空のまま使う" : ""});
+
+    /* 4 行事・A週B週 */
+    let ev = null;
+    try{ ev = readEvents(y); }catch(e){ ev = {events:{}, rows:0, warn:[String(e && e.message)]}; }
+    const evi = put("events", "events", "年間行事計画表", ev.rows && !ev.warn.length ? "ok" : "ng",
+        ev.warn.length ? "読めない行がある（読めたのは" + ev.rows + "日）"
+                       : ev.rows ? ev.rows + "日ぶん" : y + "年度はまだ入っていない",
+        {act:"events", detail: ev.warn.slice(0, 2).join(" ／ "),
+         skip: ev.rows ? "このままでよい" : "今年は使わない"});
     const vf = variantFit(y);
-    put("variant", "③ ほかの表とつなぐ", "A週・B週が、年間行事計画表と合っているか確かめる",
-        vf.level, vf.detail, vf.fix, "ab",
-        "1週ずれたまま使うと、書いた週案・たんぽぽへ出したぶん・時数が全部ずれます。",
-        "戻せます。合わなければ、もう一度1週動かせば元どおりです。", 2);
-    from("tanpopo", "③ ほかの表とつなぐ", "たんぽぽの交流級と、出す先を直す", "たんぽぽ", "tanpopo",
-         "たんぽぽ時間割へ出す列が、ここで決まります。",
-         "戻せます。出す先の一覧から外しても、向こうのファイルは消えません。", 5);
+    const ab = vf.anchor ? mdw_(start) + "の週は" + variantAt_(vf.anchor, start) + "週" : "起点がまだ無い";
+    /* 行事表がまだなら、照合する相手がいない。**入れるか、使わないと決めてから** */
+    const later = evi.level === "ng" && !ev.rows;
+    put("variant", "events", "A週・B週", vf.level === "ok" ? "ok" : later ? "wait" : "ng",
+        vf.level === "ok" ? ab + "・行事表と合う"
+          : later ? "行事表が決まると確かめられる"
+          : vf.level === "ng" ? "行事表とずれている" : ab,
+        {act:"ab", detail: vf.level === "ok" || later ? "" : vf.detail,
+         skip: vf.level === "warn" && vf.anchor ? "これで合っている" : ""});
 
-    /* ④ 担任が開ける形にする */
-    from("plan", "④ 担任が開ける形にする", "クラスごとの週案シートを作る", "週案シート", "plan",
-         "無くても書けば自動でできますが、初めの1人が待たされます。先に作っておきます。",
-         "何度押しても同じです。あるシートには触りません。", 1);
+    /* 5 確かめる */
+    const have = Sheets.planNames();
+    const miss = [Sheets.planName("school", "")]
+      .concat(Object.keys(r.classes).map(function(g){ return Sheets.planName("grade", g); }))
+      .concat(cls.map(function(c){ return Sheets.planName("home", c); }))
+      .filter(function(n){ return have.indexOf(n) < 0; });
+    put("plan", "open", "クラスごとの週案シート", !set ? "wait" : miss.length ? "ng" : "ok",
+        !set ? "クラスを決めると作れる" : miss.length ? miss.length + "枚がまだ無い" : "そろっている",
+        {act:"plan"});
 
-    /* **順番を飛ばせないようにする。**
-       ①を済ませる前に②へ行くと、消す前の年度の上に新しい編成を重ねることになる。
-       前の段に「まだ」が残っているあいだ、次の段は wait を立てて画面で淡くする。
-       止めるのではなく、順番でないことを言う（急ぎで飛ばす年もある）。 */
-    let blocked = "";
-    for(const x of items){
-      x.wait = blocked && x.group !== blocked ? blocked : "";
-      if(x.level === "ng" && !blocked) blocked = x.group;
-    }
-    for(const x of items) if(x.group === blocked) x.wait = "";
-
-    /* いま押すべき1件。**次の一手だけを大きく出すために返す。**
-       上から順に、最初の「まだ」。迷わせないための1件なので、複数返さない。 */
+    const stages = [["arc", "前年度の保管"], ["form", "クラス・専科"], ["base", "基本時間割"],
+                    ["events", "行事・A/B週"], ["open", "確かめる"]].map(function(a){
+      const mine = items.filter(function(x){ return x.stage === a[0]; });
+      const ng = mine.filter(function(x){ return x.level === "ng"; }).length;
+      const wt = mine.filter(function(x){ return x.level === "wait"; }).length;
+      return {key:a[0], label:a[1], left: ng + wt,
+              state: ng + wt ? (a[0] === "arc" && wt ? mdw_(start) + "から" : "残り " + (ng + wt)) : "済み"};
+    });
+    const left = items.filter(function(x){ return x.level === "ng" || x.level === "wait"; }).length;
     const next = items.filter(function(x){ return x.level === "ng"; })[0] || null;
-    const ng = items.filter(function(x){ return x.level === "ng"; }).length;
     /* **使い始める前の年度には、知らせを出さない。**
-       2026年度はもう走っているので、いまさら「準備が未了」と出しても、
-       やることは無いのに橙色の知らせだけが消えない。
-       「設定」の年度より前は off を立て、画面が知らせを出さない。
-       手順そのものは見られる（去年どうやったかを確かめたい年がある）。 */
+       もう走っている年度に「準備が未了」と出しても、やることは無いのに
+       橙色の知らせだけが消えない。手順そのものは見られる。 */
     const since = +readConfig()["新年度の準備を出す年度から"] || 0;
-    const off = since > 0 && y < since;
-    return {year: y, prev: prev, items: items, ng: ng, done: ng === 0,
-            off: off, from: since,
+    return {year: y, prev: prev, stages: stages, items: items, left: left, done: left === 0,
+            off: since > 0 && y < since, from: since, start: ymd(start),
             next: next ? next.key : "", file: Sheets.bookName()};
+  }
+  /* その日が A週か B週か。**画面と同じ数え方**（起点から1週ごとに入れ替わる） */
+  function variantAt_(anchor, d){
+    const a = new Date(+anchor.slice(0,4), +anchor.slice(5,7) - 1, +anchor.slice(8,10));
+    const n = Math.round((mondayOf_(d) - mondayOf_(a)) / (7 * 86400000));
+    return (((n % 2) + 2) % 2) === 0 ? "A" : "B";
   }
 
   /* 旧・週案（1枚に全クラス）を、クラスごとのシートへ移す。
@@ -2495,7 +2517,7 @@ const Store = (function(){
   }
 
   /* 学級編成。**その年度の行だけ入れ替える。** 前の年度の行には触らない。 */
-  function writeRoster(year, classes, specials, week1, tanpopo){
+  function writeRoster(year, classes, specials, week1, tanpopo, confirm){
     /* **空の編成では上書きしない。** 一度でも空で書くと、その年度の
        クラスの行が全部消える。画面の不具合や通信の途中切れで空が届いても、
        シートの側で止める。消したいときは、シートを人が直す。 */
@@ -2537,6 +2559,9 @@ const Store = (function(){
           "担当学年": (s.grades || []).join(","),
           "教科": String(s.subject || s.code)})));
       if(week1) replaceYear_("年設定", year, [{"年度":year, "第1週の月曜":week1}]);
+      /* 学級編成の窓で決めた。**たんぽぽの組分けからの保存では記録しない**
+         （クラスを確かめていない人が、決めたことになってしまう） */
+      if(confirm) mark_(year, "roster", true);
       SpreadsheetApp.flush();
       return readRoster(year);
     } finally {
@@ -2904,8 +2929,18 @@ function apiCheckYear(year){
 /* 年度の退避。**3つに分けてある。数える／照合する／消す。**
    1つのボタンにまとめない。まとめると、確かめずに消せてしまう。 */
 function apiArchiveCount(year){
-  Gate.check();
-  return Store.archiveCount(year);
+  const me = Gate.check().email;
+  const r = Store.archiveCount(year);
+  /* **複製できるのは、元のファイルを開ける人（管理者）だけ。**
+     管理者には複製の画面のURLを、ほかの人には頼む相手を返す。
+     シートのURLは、管理者でない人には渡さない */
+  if(Gate.isAdmin(me)) r.copyUrl = "https://docs.google.com/spreadsheets/d/"
+                                 + Sheets.book().getId() + "/copy";
+  else r.keepers = Gate.keepers();
+  /* 突き合わせは、このサイトを置いた人の権限で開く */
+  const own = Gate.deployer();
+  if(own && own !== me) r.owner = own;
+  return r;
 }
 function apiArchiveVerify(year, url){
   Gate.check();
@@ -2997,9 +3032,9 @@ function migratePlanSheets(){
   return r;
 }
 
-function apiWriteRoster(year, classes, specials, week1, tanpopo){
+function apiWriteRoster(year, classes, specials, week1, tanpopo, confirm){
   Gate.check();
-  return Store.writeRoster(year, classes, specials, week1, tanpopo);
+  return Store.writeRoster(year, classes, specials, week1, tanpopo, !!confirm);
 }
 function apiWriteBase(year, cls, variant, bank){
   Gate.check();
@@ -3050,16 +3085,15 @@ function apiTestTpTarget(url){
   Gate.check();
   return Store.testTarget(url);
 }
-/* 新年度の設定。**手順と、いまどこまで済んでいるか。**
-   判定できるものは checkYear がシートを見て決め、人しか判定できない手順だけ
-   「新年度設定」シートに記録する。 */
-function apiYearSetup(year){
+/* 新年度の準備。**段と、いまどこまで済んでいるか。** 読むだけなので、
+   同じシートを1回で済ませる（窓を閉じるたびに読み直すため） */
+function apiYearSetup(year, today, arcRows){
   Gate.check();
-  return Store.yearSetup(year || new Date().getFullYear());
+  return Sheets.withMemo(function(){ return Store.yearSetup(year, today, arcRows); });
 }
-function apiTickYearSetup(year, key, on){
+function apiTickYearSetup(year, key, on, today, arcRows){
   Gate.check();
-  return Store.tickYearSetup(year, key, on);
+  return Store.tickYearSetup(year, key, on, today, arcRows);
 }
 /* 週案シートを作る。**これまではエディタからしか走らせられなかった。**
    新年度の手順の最後がエディタ頼みだと、そこで止まる。 */

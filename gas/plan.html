@@ -1140,62 +1140,6 @@ dialog::backdrop{background:rgba(20,28,38,.42)}
 @keyframes nyglow{0%,100%{opacity:0}50%{opacity:.75}}
 .nav.ny:hover{background:#FFEFDD}
 
-/* つぎにやること。**1件だけを大きく出す。**
-   12件を並べて「どれからでもどうぞ」と出すと、どこから手を付けるかでまず止まる。 */
-.nynext{border:2px solid var(--ink-link);border-radius:var(--r);background:var(--tint);
-  padding:14px 16px;margin:10px 0 14px}
-.nynhd{font-size:11px;letter-spacing:.1em;color:var(--ink-link);font-weight:700}
-.nynttl{font-size:18px;font-weight:700;line-height:1.4;margin-top:3px}
-.nynwhy{margin:6px 0 0;font-size:12.5px;color:var(--tx);line-height:1.75}
-.nyndet{margin:4px 0 0;font-size:12.5px;color:var(--tx-sub);line-height:1.75}
-.nynfix{margin:6px 0 0;font-size:12.5px;line-height:1.75;
-  background:var(--card);border-radius:var(--r-sm);padding:7px 10px}
-.nynundo{margin:6px 0 0;font-size:12px;color:var(--tx-sub);line-height:1.7}
-.nynact{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
-.nynmin{font-size:11.5px;color:var(--tx-sub)}
-/* 戻せるか。**戻せないものだけ、色と印で名指しする。**
-   色だけに頼らず ⚠ と字を必ず添える */
-.nyyes{color:#1B7F4B;margin-right:5px;white-space:nowrap}
-.nyno{color:var(--cat-clash);margin-right:5px;white-space:nowrap}
-
-table.ny{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
-table.ny th,table.ny td{border-bottom:1px solid var(--line-soft);
-  padding:7px 8px;text-align:left;vertical-align:top}
-table.ny tr.nygrp th{background:var(--bg);font-size:12px;color:var(--tx-sub);
-  border-bottom:1px solid var(--line);padding:8px}
-table.ny td.nybox{width:32px;text-align:center}
-/* 手順の名前は折り返させない幅を取る。**細くすると1行の見出しが4行になる。** */
-table.ny>tbody>tr>th{width:31%}
-table.ny td.nyd{width:44%}
-table.ny td.nyg{width:1%;white-space:nowrap}
-table.ny .nyauto{color:var(--tx-sub);font-size:14px}
-table.ny tr.ok .nyauto{color:#1B7F4B}
-table.ny .nyhand{display:block;font-style:normal;font-size:11px;
-  color:var(--cat-grade);font-weight:700}
-table.ny .lv{display:inline-block;min-width:2.4em;margin-right:6px;
-  font-size:11px;font-weight:700;padding:1px 6px;border-radius:99px;
-  border:1px solid var(--line);color:var(--tx-sub)}
-table.ny tr.ok  .lv{border-color:#1B7F4B;color:#1B7F4B}
-table.ny tr.ng  .lv{border-color:var(--cat-clash);color:var(--cat-clash)}
-table.ny tr.ng  th{color:var(--cat-clash)}
-table.ny .fix{display:block;color:var(--tx-sub);margin-top:2px}
-table.ny .undo{display:block;color:var(--tx-sub);margin-top:3px;font-size:11.5px;
-  line-height:1.65}
-/* なぜ要るか。**見出しのすぐ下に置く。** 別の列に置くと、字が横に離れて対応しない */
-table.ny .nywhy{display:block;font-style:normal;font-weight:400;font-size:11.5px;
-  color:var(--tx-sub);margin-top:3px;line-height:1.65}
-table.ny tr.now th{background:var(--tint)}
-table.ny .nynow{display:inline-block;font-style:normal;font-size:10.5px;font-weight:700;
-  color:#fff;background:var(--ink-link);border-radius:99px;padding:1px 7px;margin-right:6px}
-/* まだ順番でない段。**止めるのではなく、順番でないと言う。**
-   急ぎで飛ばす年はある。押せなくするより、順番を見せるほうが早く終わる */
-/* まだ順番でない段。**クラス名を .wait にしない。**
-   処理中の全面表示が .wait{position:fixed} を持っているので、
-   同じ名前を表の行に付けると、その行だけ画面の別の場所へ飛ぶ。 */
-table.ny tr.later th,table.ny tr.later td{opacity:.55}
-table.ny tr.nygrp i{font-style:normal;font-weight:400;margin-left:8px;
-  color:var(--cat-grade)}
-.nytick{width:17px;height:17px}
 .dlg.wide{min-width:min(860px,92vw)}
 
 /* ── 行事計画の段階の入口（js/impflow.js）────────────
@@ -1233,6 +1177,29 @@ table.ny tr.nygrp i{font-style:normal;font-weight:400;margin-left:8px;
 table.tp tr.ipsep th{position:static;text-align:left;font-weight:700}
 table.tp tr.over td{background:var(--warn-bg,#FFF4E5)}
 
+a.btn{color:inherit;text-decoration:none}
+
+/* ── 新年度の準備（js/newyear.js）──────────────
+   窓と入口は上の evflow・ipstep と同じ。違うのは段が5つあることと、中の項目の並び */
+.nyhead{display:flex;align-items:center;gap:12px;flex:none;min-height:36px;margin-bottom:4px}
+.nyhead h2{margin:0}
+#nyStat{font-size:13px;font-weight:700;color:var(--tx-sub)}
+.ipsteps.ny5{grid-template-columns:repeat(5,minmax(0,1fr));flex:none}
+.ny5 .ipstep b,.ny5 .ipstep span{overflow:hidden;text-overflow:ellipsis}
+/* 1項目1行。**ボタンの右端と幅をそろえる**（段を移っても押す所が動かない） */
+.nyit{display:flex;align-items:center;gap:10px;min-height:64px;padding:8px 4px;
+  border-bottom:1px solid var(--line-soft)}
+.nymk{width:1.4em;text-align:center;font-weight:700;color:var(--tx-sub)}
+.nyit.ok .nymk,.nyit.skip .nymk{color:#1B7F4B}
+.nytx{flex:1;min-width:0}
+.nytx b{font-size:14px}
+.nytx p{margin:2px 0 0;font-size:13px;line-height:1.5}
+.nytx p.hint{font-size:12px}
+.nyit .btn{flex:none;min-width:10.5em}
+.nyit .btn[data-skip]{min-width:0}
+.nyit.wait .nytx{color:var(--tx-sub)}
+.nyflow .end .btn{min-width:16em}
+
 /* ── たんぽぽの出す先 ───────────────────────── */
 .tptline{display:flex;align-items:center;gap:10px;flex-wrap:wrap;
   padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-sm);
@@ -1255,7 +1222,6 @@ table.tpttbl input[type=text]{width:100%;box-sizing:border-box}
   border:1px solid var(--line);border-radius:var(--r-sm);padding:8px}
 
 @media (max-width:640px){
-  table.ny td.nyg{white-space:normal}
   .dlg.wide{min-width:0}
 }
 
@@ -2564,11 +2530,11 @@ body.mob .mpaper,body.mob .gvpaper,body.mob .cvpaper{place-self:center}
         <svg width="17" height="17"><use href="#i-users"/></svg>
         <span>専科の月予定を組む</span></button>
 
-      <!-- 新年度の設定が未了のあいだだけ出る。**ふだんは管理・システムの中だけ。**
+      <!-- 新年度の準備が未了のあいだだけ出る。**ふだんは管理・システムの中だけ。**
            4/1 から、全部が済むまで出し続ける（消えると忘れる） -->
       <button class="nav ny" data-act="newyear" id="navNewYear" data-help="newyear" hidden>
         <svg width="17" height="17"><use href="#i-gear"/></svg>
-        <span>新年度設定<b>未了</b></span></button>
+        <span>新年度の準備<b>未了</b></span></button>
 
       <hr>
       <button class="nav" id="guideOpen">使い方</button>
@@ -3074,6 +3040,7 @@ body.mob .mpaper,body.mob .gvpaper,body.mob .cvpaper{place-self:center}
     <div class="seg"><button id="bvA" aria-pressed="true">A週</button><button id="bvB">B週</button></div>
     <button class="btn" id="baseCopy">A週をB週へ写す</button>
     <button class="btn" id="basePrev">前年度から写す</button>
+    <button class="btn" id="basePrevAll">空のクラス全部へ、前年度から写す</button>
     <button class="btn" id="baseImp">表から取り込む</button></div>
   <!-- 変える範囲。**直す前に選ぶ。** 既定は「今週以降のみ」。
        「今年度全体」は過ぎた週の紙・時数・たんぽぽまで変える -->
@@ -3115,7 +3082,7 @@ body.mob .mpaper,body.mob .gvpaper,body.mob .cvpaper{place-self:center}
     <button class="settingcard" id="setPaper"><b>印刷と文字</b><span id="setPaperNow">用紙・文字の大きさ</span></button>
     <button class="settingcard" id="setImpTally"><b>時数表から取り込む</b><span id="setImpTallyNow">雛形を出して、貼り戻す</span></button>
     <button class="settingcard" id="setImpEv"><b>年間行事からコマを作る</b><span>連携シートに貼って、全校・学年へ</span></button>
-    <button class="settingcard" id="setNewYear"><b>新年度の準備</b><span>4月1日から、上から順に確認</span></button>
+    <button class="settingcard" id="setNewYear"><b>新年度の準備</b><span>3月から、次の年度を5つの段で</span></button>
   </div>
 </div></dialog>
 
@@ -3163,6 +3130,7 @@ body.mob .mpaper,body.mob .gvpaper,body.mob .cvpaper{place-self:center}
   <p>本番では<b>「クラス」シート</b>が正本（1行1クラス：年度・学年・クラス）。ここはその写しで、<b>コードには書かない</b>。<br>
      編成は<b>年度ごとに持つ</b>。新しい年度は前の年度から引き継いで始まり、直しても前の年度は変わらない。</p>
   <div class="row"><span></span><button class="btn" id="rsPrev">前年度から写す</button></div>
+  <p class="hint" id="rsFrom" hidden></p>
   <div id="rsRows"></div>
   <div class="row"><span>学年を足す</span>
     <input type="text" id="rsNewG" placeholder="7 や 特支" style="width:9em">
@@ -3248,8 +3216,6 @@ body.mob .mpaper,body.mob .gvpaper,body.mob .cvpaper{place-self:center}
     <button class="btn danger" id="tpYes">出す</button></div>
 </div></dialog>
 
-<!-- 新年度の設定。**手順として出す。** 検査は「足りないもの」を名指しするだけで
-     順序を持たない。年度初めにやることは順序が要る -->
 <!-- 左の並びの「？」から開く。**1つの窓で全部まかなう。**
      項目ごとに窓を作ると、書き方が項目ごとにばらつく -->
 <!-- 出す先を一覧から外す確認。**ブラウザの confirm を使わない。**
@@ -3298,16 +3264,26 @@ body.mob .mpaper,body.mob .gvpaper,body.mob .cvpaper{place-self:center}
   <div id="helpBody"></div>
 </div></dialog>
 
-<dialog id="nyDlg"><div class="dlg wide">
-  <h2>新しい年度の準備 <span id="nyYear" style="font-size:13px;color:var(--tx-sub)"></span></h2>
-  <p><b>上から順に、1つずつやれば終わります。</b>初めての人でも大丈夫なように作ってあります。<br>
-     できたかどうかは、ほとんど<b>この画面が自分で見て判定します</b>（あなたが押す必要はありません）。
-     画面から確かめようのない2つだけ、やり終えたら押してください。</p>
-  <p class="hint"><b>元に戻せない操作は、全部で1つだけです。</b>
-     その1つには ⚠ が付いていて、押す前に必ず突き合わせが入ります。
-     ⚠ の付いていない操作は、間違えてもやり直せます。</p>
-  <div id="nyStat" class="hint"></div>
-  <div id="nyOut"></div>
+<!-- 新年度の準備。**5つの段の入口を初めから並べ、今の状態を1行で出す**（js/newyear.js）。
+     窓の幅と高さは固定する。段を移っても、入口と「次へ」の位置は動かない -->
+<dialog id="nyDlg"><div class="dlg evflow nyflow">
+  <div class="nyhead"><h2>新年度の準備</h2>
+    <select id="nyYear" aria-label="準備する年度"></select>
+    <span id="nyStat" role="status"></span></div>
+  <div class="ipsteps ny5" id="nySteps"></div>
+  <div class="ipwork" id="nyOut"></div>
+  <div class="end"><button class="btn" id="nyNext" hidden></button></div>
+</div></dialog>
+
+<!-- たんぽぽ時間割の出す先（既定の1本）。新年度の準備から開く -->
+<dialog id="tgDlg"><div class="dlg">
+  <h2>たんぽぽ時間割の出す先</h2>
+  <p id="tgNow"></p>
+  <div class="row"><span>ファイルのURL</span>
+    <input type="url" id="tgUrl" placeholder="https://docs.google.com/spreadsheets/d/…"
+           style="flex:1;min-width:18em"></div>
+  <div id="tgWhy" class="tpwarn"></div>
+  <div class="end"><button class="btn go" id="tgSave">確かめて決める</button></div>
 </div></dialog>
 
 <!-- A週の起点の月曜。**設定シートのこの1行だけを画面から直す。**
@@ -3398,9 +3374,8 @@ body.mob .mpaper,body.mob .gvpaper,body.mob .cvpaper{place-self:center}
   <table class="sys" id="sysTbl"></table>
   <p class="hint" id="sysLine"></p>
   <hr>
-  <h3 style="margin:12px 0 4px;font-size:14px">新年度の設定</h3>
-  <p>年度初めにやることを、順に並べたもの。<b>未了の間は左メニューにも出ます。</b></p>
-  <div class="row"><button class="btn" id="nyOpen">新年度の設定を開く</button>
+  <h3 style="margin:12px 0 4px;font-size:14px">新年度の準備</h3>
+  <div class="row"><button class="btn" id="nyOpen">新年度の準備を開く</button>
     <span class="hint" id="nyHint"></span></div>
   <hr>
   <h3 style="margin:12px 0 4px;font-size:14px">新年度の検査</h3>
@@ -3410,10 +3385,16 @@ body.mob .mpaper,body.mob .gvpaper,body.mob .cvpaper{place-self:center}
     <span class="hint" id="ckStat"></span></div>
   <div id="ckOut"></div>
   <hr>
-  <h3 style="margin:12px 0 4px;font-size:14px">過去年度の保管</h3>
-  <p>年度末に1回。<b>本体のURLは変わりません。</b>新年度も、教員は今までと同じURLを開きます。<br>
-     複製した写しが保管庫になり、本体からはその年度の行だけが消えます。
-     基本時間割・クラス・専科は残るので「前年度から写す」はそのまま使えます。</p>
+  <h3 style="margin:12px 0 4px;font-size:14px">前年度の保管</h3>
+  <div class="row"><button class="btn" id="arcOpen">前年度の保管を開く</button></div>
+</div></dialog>
+
+<!-- 前年度の保管。**数える → 複製 → 照合 → 消す。** 前が済むまで次は出さない。
+     管理・システムと、新年度の準備の両方から開く -->
+<dialog id="arcDlg"><div class="dlg">
+  <h2>前年度の週案を保管する</h2>
+  <p>複製したファイルが保管庫になり、このサイトからはその年度の週案だけが消えます。
+     <b>サイトのURLは変わりません。</b>基本時間割・クラス・専科は残ります。</p>
   <div class="row"><span>保管する年度</span>
     <input type="number" id="arYear" style="width:7em" step="1">
     <button class="btn" id="arCount">① 数える</button>
@@ -3421,27 +3402,32 @@ body.mob .mpaper,body.mob .gvpaper,body.mob .cvpaper{place-self:center}
   <div id="arOut"></div>
 
   <div id="arStep2" hidden>
-    <h4 style="margin:14px 0 4px;font-size:13px">② 複製する（ドライブでの手作業）</h4>
-    <ol class="steps">
-      <li>ドライブで <b id="arFile"></b> を右クリック →「<b>コピーを作成</b>」</li>
-      <li>名前を <b id="arName"></b> にする</li>
-      <li>共有を<b>管理者だけ</b>にする（教員には配らない）</li>
-      <li>コピーの Apps Script は<b>デプロイしない</b>（デプロイは複製されないので、放って置けば動きません）</li>
-      <li>コピーのURLを下に貼る</li>
-    </ol>
+    <h4 style="margin:14px 0 4px;font-size:13px">② 複製する</h4>
+    <div id="arCopyDo">
+      <ol class="steps">
+        <li><a class="btn" id="arCopy" target="_blank" rel="noopener noreferrer">複製の画面を開く</a>
+          「コピーを作成」を押す（元は <b id="arFile"></b>）</li>
+        <li>できたファイルの名前を <b id="arName"></b> にする</li>
+        <li id="arOwnerRow">右上の「共有」で <b id="arOwner"></b> を「閲覧者」に足す（照合に要る）</li>
+        <li>できたファイルのURLを下に貼る</li>
+      </ol>
+    </div>
+    <p id="arCopyAsk">複製は、元のファイルを開ける人だけができます。
+      <b id="arKeepers"></b> に「週案の前年度のコピーを作って、URLを教えて」と頼み、
+      もらったURLを下に貼ると、続きは誰でもできます。</p>
     <div class="row"><span>保管先のURL</span>
       <input type="text" id="arUrl" style="flex:1;min-width:18em"
-             placeholder="https://docs.google.com/spreadsheets/d/… （そのまま貼ってよい）">
+             placeholder="https://docs.google.com/spreadsheets/d/…">
       <button class="btn" id="arVerify">③ 照合する</button></div>
     <div id="arWhy" class="tpwarn"></div>
   </div>
 
   <div id="arStep4" hidden>
     <h4 style="margin:14px 0 4px;font-size:13px">④ 本体から消す</h4>
-    <p><b>消すのは、その年度の週案の行だけ。</b>シートも見出しも残ります。
-       押した直後にもう一度照合し、その間に増えた行があれば1行も消しません。</p>
+    <p><b>⚠ 元に戻せません。</b>消えるのは、その年度の週案の行だけです。
+       照合のあとに増えた行があれば、1行も消しません。</p>
     <div class="row"><span>年度を打ち込む</span>
-      <input type="text" id="arTyped" style="width:7em" placeholder="2026">
+      <input type="text" id="arTyped" style="width:7em">
       <button class="btn danger" id="arGo" disabled>本体から消す</button></div>
   </div>
 </div></dialog>
@@ -3593,7 +3579,7 @@ body.mob .mpaper,body.mob .gvpaper,body.mob .cvpaper{place-self:center}
 /* 版と日付。**ここの値は build.py が VERSION の中身に差し替える。**
    src を直接ブラウザで開いたときだけ dev のまま見える。
    直すのは VERSION のほう（版を上げるのは人の手。ビルド日は埋めない）。 */
-let APP_VERSION = "1.40.0";
+let APP_VERSION = "1.41.0";
 let BUILD_DATE  = "2026-12-22";
 
 /* 時程。行を固定しない（学校ごとに違う）。
@@ -5296,10 +5282,12 @@ const Backend = (function(){
   const WATCH_MS = 180000;         /* 開きっぱなしの画面を、これごとにみに行く */
   const fresh_ = tag => (loadedWeek[tag] || 0) > Date.now() - FRESH_MS;
 
-  function applyYear(y, r){
-    if(String(y) !== String(fy())) return;  /* いま開いている年度のぶんだけ */
-    const Yr = Y();
+  function applyYear(y, r, prev){
+    if(!prev && String(y) !== String(fy())) return;  /* いま開いている年度のぶんだけ */
+    const Yr = prev ? (db.years[String(y)] || (db.years[String(y)] = newYear(+y))) : Y();
     if(r.roster){
+      /* この年度の行がシートにあるか。無ければ、まだ誰も決めていない年度 */
+      if(r.roster.own !== undefined) Yr.rosterOwn = !!r.roster.own;
       if(r.roster.classes && Object.keys(r.roster.classes).length) Yr.classes = r.roster.classes;
       if(r.roster.specials && r.roster.specials.length)            Yr.specials = r.roster.specials;
       if(r.roster.week1) Yr.week1 = r.roster.week1;
@@ -5360,6 +5348,28 @@ const Backend = (function(){
       })
       .apiReadYear(+y);
   }
+
+  /* 前の年度の編成と基本時間割を手元にそろえる（「前年度から写す」のもと）。
+     **この端末で前の年度を開いたことが無くても写せるようにする。**
+     返すのは年度の入れ物。シートに何も無ければ null */
+  function ensurePrevYear(after){
+    const y = String(fy() - 1);
+    if(!onGas || loadedYear[y]) return after(db.years[y] || null);
+    const w = Wait.begin("前の年度を読んでいます", false);
+    google.script.run
+      .withSuccessHandler(r => {
+        Wait.end(w);
+        if(!r || !r.roster || !Object.keys(r.roster.classes || {}).length) return after(null);
+        applyYear(y, r, true);
+        after(db.years[y]);
+      })
+      .withFailureHandler(e => { Wait.end(w);
+        notify("前の年度を読めなかった（" + escText(String(e && e.message)) + "）");
+        after(null); })
+      .apiReadYear(+y);
+  }
+  /* 開いている年度を、控えを使わずに読み直す */
+  function rereadYear(after){ delete loadedYear[String(fy())]; ensureYear(after); }
 
   /* **その画面に要るシートだけを読む。**
      週案はクラスごとに1枚あるので、全部読むと27枚ぶん待つことになる。
@@ -5637,15 +5647,16 @@ const Backend = (function(){
      名簿・基本時間割・教科の表し方は、週をまたいだ学校全体の形で、
      送っているあいだに閉じられると「端末にはある・シートには無い」が
      誰にも分からないまま残る。だから同じ全面表示と警告を出す */
-  function saveRoster(){
+  /* confirm ＝ 学級編成の窓で決めた（新年度の準備の「済み」になる） */
+  function saveRoster(confirm){
     if(!onGas) return save();
     const Yr = Y();
     const w = Wait.begin("学級編成を保存しています", true);
     google.script.run
-      .withSuccessHandler(() => Wait.end(w))
+      .withSuccessHandler(() => { Wait.end(w); Yr.rosterOwn = true; nySaved(); })
       .withFailureHandler(e => { Wait.end(w);
         notify("学級編成を保存できなかった（" + escText(String(e && e.message)) + "）"); })
-      .apiWriteRoster(fy(), Yr.classes, Yr.specials, Yr.week1, Yr.tanpopo || {});
+      .apiWriteRoster(fy(), Yr.classes, Yr.specials, Yr.week1, Yr.tanpopo || {}, !!confirm);
   }
   /* 教科の表し方。**クラスや年度に紐づかない**（学校で1つ）ので年度を送らない。
      手元では送る先が無いので、控えだけ書いて済にする */
@@ -5683,7 +5694,7 @@ const Backend = (function(){
     const table = baseTable_(list);
     const w = Wait.begin("基本時間割を保存しています", true);
     google.script.run
-      .withSuccessHandler(r => { Wait.end(w); after && after(r); })
+      .withSuccessHandler(r => { Wait.end(w); after && after(r); nySaved(); })
       .withFailureHandler(e => { Wait.end(w);
         notify("基本時間割を保存できなかった（" + escText(String(e && e.message)) + "）"); })
       .apiWriteBaseAll(fy(), table);
@@ -5933,19 +5944,21 @@ const Backend = (function(){
 
   /* ── 新年度の設定 ────────────────────────────
      手順と、いまどこまで済んでいるか。**シートを見ないと分からない。** */
-  function yearSetup(ok, ng){
+  /* 新年度の準備の状態。**年度は開いている週からではなく、渡されたものを使う。**
+     rows は前に数えた前年度の行数（渡すと数え直さない）。今日は端末の日付 */
+  function yearSetup(year, rows, ok, ng){
     if(!onGas) return ng("手元では分からない（シートを見ないと判定できない）");
     google.script.run
       .withSuccessHandler(r => ok(r))
       .withFailureHandler(e => ng("読めなかった（" + (e && e.message) + "）"))
-      .apiYearSetup(fy());
+      .apiYearSetup(+year, iso(new Date()), rows);
   }
-  function tickYearSetup(key, on, ok, ng){
+  function tickYearSetup(year, key, on, rows, ok, ng){
     if(!onGas) return ng("手元では記録できない");
     google.script.run
       .withSuccessHandler(r => ok(r))
       .withFailureHandler(e => ng(String((e && e.message) || "記録できなかった")))
-      .apiTickYearSetup(fy(), key, !!on);
+      .apiTickYearSetup(+year, key, !!on, iso(new Date()), rows);
   }
   function setupPlanSheets(ok, ng){
     if(!onGas) return ng("手元ではシートを作れない");
@@ -6022,6 +6035,7 @@ const Backend = (function(){
           archiveCount, archiveVerify, archivePurge, exportWeek,
           tpTargets, saveTpTargets, testTpTarget, tpSubmit,
           unitManager, saveUnit, clearUnitStart, deleteUnit, saveUnitTerms, unitCapacity,
+          ensureYear, ensurePrevYear, rereadYear,
           yearSetup, tickYearSetup, setupPlanSheets, saveVariantOrigin, saveEvents,
           exportPlanSheet, exportSlide, eventSheetEnsure, eventSheetRead};
 })();
@@ -15177,14 +15191,27 @@ function okAnswer(yes){
    閉じるとき直しが残っていれば「入れる／捨てる」を聞く。 */
 let rsDraft = null;     /* 下書き。null のときは窓を開いていない */
 let rsDirty = false;    /* 下書きに未反映の直しがある */
+let rsAsk = false;      /* まだ決めていない年度。**直していなくても、押したら入れる** */
 let rsCloseWired = false;
 
+/* **まだ決めていない年度は、前の年度の形から始める。** この端末で前の年度を
+   開いたことが無くても、シートから読んでくる */
 function openRosterDlg(){
-  const Yr = Y();
-  rsDraft = {classes: clone(Yr.classes || {}),
-             specials: clone(Yr.specials || []),
-             week1: Yr.week1 || ""};
+  if(Y().rosterOwn === false) return Backend.ensurePrevYear(prev =>
+    /* 前の年度も決めていなければ、写す意味が無い（同じ既定の形が出るだけ） */
+    openRoster_(prev && prev.rosterOwn !== false ? prev : null));
+  openRoster_(null);
+}
+function openRoster_(prev){
+  const Yr = Y(), src = prev || Yr;
+  rsDraft = {classes: clone(src.classes || {}),
+             specials: clone(src.specials || []),
+             week1: prev ? firstMonday(fy()) : Yr.week1 || ""};
   rsDirty = false;
+  rsAsk = Yr.rosterOwn === false || $("nyDlg").open;
+  $("rsFrom").hidden = !prev;
+  $("rsFrom").textContent = (fy() - 1) + "年度と同じ形が入っている。違う所だけ直す。";
+  $("rsSave").textContent = rsAsk ? "この形で決める" : "保存して閉じる";
   if(!rsCloseWired){
     rsCloseWired = true;
     /* 閉じ方が何であれ（✕・Esc・外側）ここへ来る。
@@ -15210,14 +15237,14 @@ function applyRosterDraft_(d){
   Yr.classes  = clone(d.classes);
   Yr.specials = clone(d.specials);
   if(d.week1) Yr.week1 = d.week1;
-  save(); Backend.saveRoster();
+  save(); Backend.saveRoster(true);
   afterRosterChange();
 }
 /* 「まだ入れていません」を出す。未反映のときだけ保存を強調する */
 function paintRsSave(){
   if(!$("rsSave")) return;
   $("rsStat").textContent = rsDirty ? "まだ入れていません" : "";
-  $("rsSave").classList.toggle("go", rsDirty);
+  $("rsSave").classList.toggle("go", rsDirty || rsAsk);
 }
 /* ── 教科の表し方 ────────────────────────────
    **紙の字・時数の1文字・たんぽぽの字を、1つの表で直す。**
@@ -15681,9 +15708,35 @@ const HELP = {
        + "年度の後半は読む週が増えるので、月末・学期末に1回押す使い方です。"]},
   tally: {t:"時数をコピー",
     b:["<b>今の1週間を、Excel の時数集計表に貼れる形でコピーします。</b>"]},
-  newyear: {t:"新年度設定",
-    b:["<b>年度の初めの作業を順に並べた画面です。</b>",
-       "元に戻せない操作は ⚠ が付いた1つだけで、押す前に必ず確認が入ります。"]},
+  newyear: {t:"新年度の準備",
+    b:["<b>年度の初めの作業を5つの段に分けた画面です。</b>どの段からでも始められます。",
+       "元に戻せない操作は、前年度の保管の最後にある1つだけです。"]},
+  /* 新年度の準備の項目。**なぜ要るか・元に戻せるか。** 面にはいつも出さない */
+  ny_arc: {t:"前年度の週案を保管する",
+    b:["残したままでも動きますが、年々重くなって保存に時間がかかるようになります。",
+       "複製したファイルが保管庫になります。<b>最後の「本体から消す」だけは元に戻せません。</b>"
+       + "消す前に、複製と中身が合っているかを自動で突き合わせます。"]},
+  ny_roster: {t:"クラス・専科・第1週の月曜",
+    b:["ここが元になって、担任が開くクラスの一覧ができます。",
+       "第1週の月曜は、時数集計表のシート名（第◯週）の起点です。",
+       "いつでも直せます。前の年度の編成は変わりません。"]},
+  ny_tanpopo: {t:"たんぽぽの交流級",
+    b:["たんぽぽ時間割へ出す列が、ここで決まります。", "いつでも直せます。"]},
+  ny_target: {t:"たんぽぽ時間割の出す先",
+    b:["週案を書き入れる先のファイルです。前の年度のままなら、去年のファイルに出ます。",
+       "いつでも直せます。向こうのファイルは消えません。"]},
+  ny_base: {t:"基本時間割",
+    b:["担任が週を開いたとき、初めに出るのがこれです。空だと白い紙が出ます。",
+       "いつでも直せます。前の年度の基本時間割は変わりません。"]},
+  ny_events: {t:"年間行事計画表",
+    b:["入れると、その日の見出しに行事名が出ます。",
+       "貼り替える前の中身は別のシートに残すので、戻せます。"]},
+  ny_variant: {t:"A週・B週",
+    b:["1週ずれたまま使うと、週案・たんぽぽへ出したぶん・時数が全部ずれます。",
+       "いつでも直せます。"]},
+  ny_plan: {t:"クラスごとの週案シート",
+    b:["無くても、書いた時に自動で作られます。先に作ると、初めの1人が待たずに済みます。",
+       "何度押しても、あるシートには触りません。"]},
   tanpopo: {t:"たんぽぽ",
     b:["<b>組の並びや人数は右上の「組分けを直す」で変えます</b>（年度の初めと転入出のときだけ）。",
        "クラスの印は、担任の<b>「たんぽぽに提出」ボタン</b>で決まります。「済」＝提出ずみ、「未」＝まだ、「変未」＝提出のあとに直していて再提出まだ、「変」＝再提出ずみで出し直しが要ります。<b>チップを押すと、そのクラスの面を開きます。</b>",
@@ -16411,183 +16464,16 @@ function saveAb(){
     Wait.end(w); $("abDlg").close();
     refreshWeek();
     toast("A週の起点を " + v + " にした");
-    if($("nyDlg").open) loadNewYear(); else pollNewYear();
+    if($("nyDlg").open) nySaved(); else pollNewYear();
   }, why => { Wait.end(w); $("abWhy").innerHTML = "<div class='box'>" + escText(why) + "</div>"; });
 }
 /* ▲ src/js/basedlg.js ▲ */
 /* ▼ src/js/admindlg.js ▼ */
 /* ==================================================================
-   admindlg.js — 管理まわりの窓（新年度・年間行事の貼り替え・年度の退避・保存の競合）
+   admindlg.js — 管理まわりの窓（年間行事の貼り替え・年度の退避・保存の競合）
 
-   年度の変わり目の段取りと、管理・システムの設定、保存が競合したときの窓。
+   管理・システムと、保存が競合したときの窓。年度の変わり目の段取りは newyear.js。
 ================================================================== */
-
-/* ── 新年度の設定 ────────────────────────────
-   **4月に開いたとき、何を、どの順でやるかを1画面で出す。**
-
-   検査（checkYear）は「足りないもの」を名指しするが、順序を持たない。
-   年度初めにやることは順序が要る ── 前年度を消す前に複製する、
-   クラスを直す前に基本時間割を入れても意味が無い。ここは手順の側。
-
-   **判定はサーバが持つ。** 画面が判定すると、判定が2か所に分かれて、
-   片方だけ直したときに画面と検査が食い違う。 */
-let nySt = null;
-
-/* 未了かどうかだけを、静かにみに行く。**立ち上がりで1回。**
-   左メニューに出すかどうかがこれで決まる（4/1 から、済むまで出す）。 */
-function pollNewYear(){
-  if(!Backend.isGas()) return;
-  Backend.yearSetup(r => { nySt = r; paintNewYear(); }, () => {});
-}
-function paintNewYear(){
-  const b = $("navNewYear");
-  /* off ＝ この画面を使い始める前の年度。**知らせを出さない。**
-     いまさら「未了」と出しても、やることは無いのに橙色だけが消えない */
-  if(b) b.hidden = !(nySt && !nySt.done && !nySt.off);
-  const h = $("nyHint");
-  if(h) h.textContent = !nySt ? ""
-    : nySt.off  ? fy() + "年度は、この画面を使い始める前の年度です"
-    : nySt.done ? fy() + "年度は、全部済んでいます"
-                : "まだ " + nySt.ng + " 件あります";
-}
-
-function openNewYearDlg(){
-  $("nyYear").textContent = fy() + "年度";
-  if(!Backend.isGas()){
-    $("nyStat").textContent = "手元では判定できない（シートを見ないと分からない）";
-    $("nyOut").innerHTML = "";
-    $("nyDlg").showModal();
-    return;
-  }
-  setMsg($("nyStat"), "読んでいます…");
-  $("nyOut").innerHTML = "";
-  $("nyDlg").showModal();
-  loadNewYear();
-}
-function loadNewYear(){
-  Backend.yearSetup(r => { nySt = r; drawNewYear(); paintNewYear(); },
-                    why => { $("nyStat").textContent = why; });
-}
-
-/* 押す先。**画面のどの窓を開くか。** 閉じて開き直させない
-   （閉じると、どこまでやったか分からなくなる） */
-const NY_ACT = {
-  admin:   {label:"過去年度の保管を開く", go: () => { $("nyDlg").close(); openAdminDlg(); }},
-  roster:  {label:"学級編成を開く",   go: () => { $("nyDlg").close(); openRosterDlg(); }},
-  base:    {label:"基本時間割を開く", go: () => { $("nyDlg").close(); openBaseDlg(); }},
-  tanpopo: {label:"たんぽぽを開く",   go: () => { $("nyDlg").close(); openView({kind:"tanpopo"}); }},
-  ab:      {label:"A週の起点を直す",   go: () => openAbDlg()},
-  events:  {label:"行事表を貼り替える", go: () => openEventsDlg()},
-  plan:    {label:"週案シートを作る",   go: () => makePlanSheets()}
-};
-const NY_MARK = {ok:"できている", warn:"見て置く", ng:"これから"};
-
-/* **手順は、次の一手を1つだけ大きく出す。**
-   年度初めにこれをやるのは、たいてい今年その学校へ来た人。
-   12件を並べて「どれからでもどうぞ」と出すと、どこから手を付けるかで
-   まず止まる。上から順に、いま押すものだけを開いておく。 */
-function drawNewYear(){
-  const r = nySt;
-  $("nyStat").innerHTML = r.off
-    ? "<b>" + r.year + "年度は、この画面を使い始める前の年度です。</b>"
-      + "知らせは出しません（" + r.from + "年度から出します）。下は参考です。"
-    : r.done
-    ? "<b>全部できています。</b>左メニューの知らせは消えます。"
-    : "<b>後 " + r.ng + " つです。</b>上から順にやってください。"
-      + "全部できるまで、左メニューに出し続けます。";
-
-  const box = [];
-  /* いま押す1件を、いちばん上に大きく出す */
-  const nx = r.off ? null : r.items.filter(x => x.key === r.next)[0];
-  if(nx){
-    const act = NY_ACT[nx.act];
-    box.push("<div class='nynext'>"
-      + "<div class='nynhd'>つぎにやること</div>"
-      + "<div class='nynttl'>" + escText(nx.label) + "</div>"
-      + "<p class='nynwhy'>" + escText(nx.why) + "</p>"
-      + (nx.detail ? "<p class='nyndet'>" + escText(nx.detail) + "</p>" : "")
-      + (nx.fix ? "<p class='nynfix'><b>やり方：</b>" + escText(nx.fix) + "</p>" : "")
-      + "<p class='nynundo'>" + nyUndo(nx.undo) + "</p>"
-      + "<div class='nynact'>"
-      + (nx.hand
-         ? "<button class='btn go nyntick' data-k='" + escText(nx.key) + "'>"
-           + "できたので、済にする</button>"
-         : "")
-      + (act ? "<button class='btn" + (nx.hand ? "" : " go") + " nygo' data-a='"
-             + escText(nx.act) + "'>" + escText(act.label) + "</button>" : "")
-      + "<span class='nynmin'>目安 " + nx.mins + " 分</span>"
-      + "</div></div>");
-  }
-
-  /* 残りは表で。**済んだものは畳んでおく。** 見るものを減らす */
-  let group = "";
-  const rows = [];
-  for(const x of r.items){
-    if(x.group !== group){
-      group = x.group;
-      rows.push("<tr class='nygrp'><th colspan='4'>" + escText(group)
-        + (x.wait ? "<i>" + escText(x.wait) + "が済んでからです</i>" : "")
-        + "</th></tr>");
-    }
-    const act = NY_ACT[x.act];
-    const now = x.key === r.next;
-    rows.push("<tr class='" + x.level + (x.wait ? " later" : "") + (now ? " now" : "") + "'>"
-      + "<td class='nybox'>"
-      + (x.hand
-         ? "<input type='checkbox' class='nytick' data-k='" + escText(x.key) + "'"
-           + (x.level === "ok" ? " checked" : "") + (x.wait ? " disabled" : "")
-           + " aria-label='" + escText(x.label) + "'>"
-         : "<span class='nyauto'>" + (x.level === "ok" ? "✓" : x.level === "warn" ? "△" : "—")
-           + "</span>")
-      + "</td>"
-      + "<th>" + (now ? "<i class='nynow'>今ここ</i>" : "") + escText(x.label)
-      + (x.hand ? "<i class='nyhand'>自分で確かめて押す</i>" : "")
-      + "<i class='nywhy'>" + escText(x.why) + "</i></th>"
-      + "<td class='nyd'><span class='lv'>" + NY_MARK[x.level] + "</span>"
-      + escText(x.detail)
-      + (x.fix ? "<span class='fix'>" + escText(x.fix) + "</span>" : "")
-      + "<span class='undo'>" + nyUndo(x.undo) + "</span></td>"
-      + "<td class='nyg'>"
-      + (act ? "<button class='btn nygo' data-a='" + escText(x.act) + "'"
-             + (x.wait ? " disabled" : "") + ">" + escText(act.label) + "</button>" : "")
-      + "</td></tr>");
-  }
-  box.push("<table class='ny'>" + rows.join("") + "</table>");
-  $("nyOut").innerHTML = box.join("");
-
-  for(const b of $("nyOut").querySelectorAll(".nygo"))
-    b.onclick = () => NY_ACT[b.dataset.a].go();
-  for(const b of $("nyOut").querySelectorAll(".nyntick"))
-    b.onclick = () => nyTick(b.dataset.k, true);
-  for(const c of $("nyOut").querySelectorAll(".nytick"))
-    c.onchange = () => nyTick(c.dataset.k, c.checked, c);
-}
-/* 戻せるか。**戻せないものだけ、赤で名指しする。** */
-function nyUndo(s){
-  const no = String(s).indexOf("元に戻せません") >= 0;
-  return "<b class='" + (no ? "nyno" : "nyyes") + "'>"
-       + (no ? "⚠ 元に戻せない" : "◯ 元に戻せる") + "</b>"
-       + escText(String(s).replace(/\*\*/g, ""));
-}
-function nyTick(key, on, el){
-  const w = Wait.begin("記録しています", true);
-  if(el) el.disabled = true;
-  Backend.tickYearSetup(key, on,
-    r2 => { Wait.end(w); nySt = r2; drawNewYear(); paintNewYear(); },
-    why => { Wait.end(w); if(el){ el.disabled = false; el.checked = !el.checked; } toast(why); });
-}
-
-/* 週案シートを作る。**これまではエディタからしか走らせられなかった。**
-   手順の最後がエディタ頼みだと、そこで止まる。 */
-function makePlanSheets(){
-  if(!Wait.guard()) return;
-  const w = Wait.begin("週案シートを作っています", true);
-  Backend.setupPlanSheets(r => {
-    Wait.end(w);
-    toast("週案シートを " + ((r && r.made && r.made.length) || 0) + " 枚作った");
-    loadNewYear();
-  }, why => { Wait.end(w); toast(why); });
-}
 
 /* ── 年間行事計画表を貼り替える ───────────────── */
 let evRows = null;
@@ -16644,8 +16530,10 @@ function evGo(){
     $("evDlg").close();
     toast("年間行事計画表を貼り替えた（" + r.rows + " 行）"
         + (r.kept ? "　前の中身は「" + r.kept + "」に残してある" : ""));
-    /* 貼り替えたら、その年度をもう一度読む。**画面の行事も入れ替わる** */
-    location.reload();
+    /* 貼り替えたら、その年度をもう一度読む。**画面の行事も入れ替わる。**
+       準備の途中なら開き直さない（どこまでやったかを見失う） */
+    if($("nyDlg").open) Backend.rereadYear(() => { refreshBehind(); nySaved(); });
+    else location.reload();
   }, why => { Wait.end(w); $("evWarn").innerHTML = "<div class='box'>" + escText(why) + "</div>"; });
 }
 
@@ -16688,7 +16576,6 @@ function openAdminDlg(){
     "週案 " + APP_VERSION + "（" + (BUILD_DATE || "日付なし") + "）／"
     + (b.gas ? "本番" : "手元") + "／" + fy() + "年度";
   $("ckOut").innerHTML = "";
-  drawArchive();
   $("ckStat").textContent = b.gas ? "" : "手元では検査できない（シートを読まないと分からない）";
   $("ckGo").disabled = !b.gas;
   $("adminDlg").showModal();
@@ -16699,7 +16586,7 @@ function openAdminDlg(){
 const CK_MARK = {ng:"要る", warn:"見る", ok:"よい"};
 function drawCheck(r){
   $("ckStat").textContent = r.ng ? "足りないものが " + r.ng + " 件ある"
-                          : r.warn ? "見て置組ものが " + r.warn + " 件"
+                          : r.warn ? "見ておくものが " + r.warn + " 件"
                                    : "そろっている";
   $("ckOut").innerHTML =
     "<table class=\"ck\">" + r.items.map(x =>
@@ -16729,9 +16616,15 @@ function runCheck(){
    まとめると、確かめずに消せてしまう。 */
 let arChecked = null;          /* 照合の通った {year, url}。ここが埋まるまで消させない */
 
-function drawArchive(){
+/* year を渡すと、その年度をすぐ数える（新年度の準備から開いたとき） */
+function openArcDlg(year){
+  drawArchive(year);
+  $("arcDlg").showModal();
+  if(year) arRunCount();
+}
+function drawArchive(year){
   const b = Backend.info();
-  $("arYear").value = fy() - 1;             /* 既定は「1つ前の年度」 */
+  $("arYear").value = year || fy() - 1;     /* 既定は「1つ前の年度」 */
   $("arYear").disabled = !b.gas;
   $("arCount").disabled = !b.gas;
   $("arStat").textContent = b.gas ? "" : "手元では保管できない";
@@ -16771,6 +16664,21 @@ function arRunCount(){
       $("arStat").textContent = y + "年度の週案は1行もない。保管するものがない";
       return;
     }
+    /* **まだ使っている週があるうちは進ませない。** 消すと、その週に誰も書けなくなる。
+       4/1 が木曜なら、4/1・4/2 は前の年度の最後の週に入っている */
+    const open = firstMonday(y + 1);
+    if(iso(new Date()) < open){
+      $("arStat").textContent = y + "年度はまだ使っている週がある。保管は "
+        + md(parseISO(open)) + "(月) から";
+      return;
+    }
+    /* 元のファイルを開けるのは管理者だけ。**ほかの人には、頼む相手を出す** */
+    $("arCopyDo").hidden = !r.copyUrl;
+    if(r.copyUrl) $("arCopy").href = r.copyUrl;
+    $("arCopyAsk").hidden = !!r.copyUrl;
+    $("arKeepers").textContent = (r.keepers || []).map(whoName).join("・") || "このサイトを置いた人";
+    $("arOwnerRow").hidden = !r.owner;
+    $("arOwner").textContent = r.owner || "";
     $("arFile").textContent = r.file;
     $("arName").textContent = "週案 保存 " + r.year + "年度";
     $("arStep2").hidden = false;
@@ -16817,6 +16725,7 @@ function arRunPurge(){
     $("arStep4").hidden = true;
     arChecked = null;
     paintArchive();
+    nySaved();
     toast(r.year + "年度を保管した。本体のURLは変わっていない");
   }, why => {
     Wait.end(w);
@@ -16954,6 +16863,236 @@ function restoreConflicted(h){
   return true;
 }
 /* ▲ src/js/admindlg.js ▲ */
+/* ▼ src/js/newyear.js ▼ */
+/* ==================================================================
+   newyear.js — 「新年度の準備」の、段階の入口と状態
+
+   前年度の保管／クラス・専科／基本時間割／行事・A/B週／確かめる の5段。
+   年に1回、手順を知らない人が開く。だから
+     ・入口を5つとも初めから並べ、それぞれに今の状態（残り2・済み）を出す
+     ・中の項目は、選んでいる段のぶんだけを出す
+     ・強い塗りのボタンは、どの状態でも0か1。次の一手だけに付ける
+     ・まだ始められないものは押せない形にし、始められる条件を状態に書く
+     ・段どうしは止め合わない（本当に前が要る項目だけを止める）
+   考え方は `-` リポジトリの principles/self-evident-flow.md。
+
+   **判定はサーバが持つ**（gas/Store.gs yearSetup）。画面が判定すると、
+   片方だけ直したときに食い違う。状態は覚えず、窓を閉じるたびに読み直す。
+
+   **年度は、今日の日付で決める。** 開いている週の月曜から決めていた頃は、
+   4/1 が木曜の年に、4/4 まで前の年度の画面が出ていた。3月からは次の年度を出す。
+================================================================== */
+
+let nySt = null;         /* サーバが返した状態 */
+let nyY = 0;             /* 準備している年度 */
+let nyStage = "";        /* 開いている段 */
+let nyBack = null;       /* 窓を閉じたら戻る週。null なら戻らない */
+let nyRows = null;       /* 前年度の行数。数えるのが遅いので、窓を開いているあいだ使い回す */
+let nySeq = 0;           /* 追い越した返事を捨てるための番号 */
+
+const nyThis = () => { const d = new Date(); return d.getMonth() >= 2 ? d.getFullYear() : d.getFullYear() - 1; };
+
+/* 未了かどうかだけを、静かに見に行く。**立ち上がりで1回。** 4/1 から出す */
+function pollNewYear(){
+  if(!Backend.isGas()) return;
+  const y = fyOf(new Date());
+  Backend.yearSetup(y, null, r => paintNewYear(r), () => {});
+}
+/* off ＝ この画面を使い始める前の年度。**知らせを出さない**
+   （やることは無いのに橙色だけが消えない） */
+function paintNewYear(r){
+  if(r.year !== fyOf(new Date())) return;      /* 3月に次の年度を見ているだけ */
+  $("navNewYear").hidden = r.done || r.off;
+  $("nyHint").textContent = r.off ? r.year + "年度は、この画面を使い始める前の年度"
+    : r.done ? r.year + "年度は済み" : r.year + "年度は残り " + r.left;
+}
+
+function openNewYearDlg(){
+  nyY = nyThis();
+  /* 3月は、終わりかけの年度も選べる。**ほかの月は選ばせない** */
+  const ys = nyY > fyOf(new Date()) ? [nyY, nyY - 1] : [nyY];
+  $("nyYear").innerHTML = ys.map(y => "<option value='" + y + "'>" + y + "年度</option>").join("");
+  $("nyYear").disabled = ys.length < 2;
+  nyBack = monday;
+  $("nyDlg").showModal();
+  nyStart();
+}
+function nyPickYear(y){ nyY = y; nyStart(); }
+function nyStart(){
+  nySt = null; nyStage = ""; nyRows = null;
+  nyPaint();
+  if(!Backend.isGas()){
+    $("nyStat").textContent = "手元では判定できない（シートを見ないと分からない）";
+    return;
+  }
+  /* **開く窓はどれも「開いている週の年度」を直す。** 準備する年度の第1週へ
+     移しておき、窓を閉じたら元の週へ戻す */
+  const to = parseISO(firstMonday(nyY));
+  if(iso(to) !== wkKey()) gotoMonday(to);
+  loadNewYear();
+}
+function nyClosed(){
+  const back = nyBack;
+  nyBack = null; nySeq++;
+  if(back && iso(back) !== wkKey()) gotoMonday(back);
+}
+
+function loadNewYear(){
+  const me = ++nySeq;
+  Backend.yearSetup(nyY, nyRows, r => { if(me === nySeq) nyGot(r); },
+    why => { if(me === nySeq) $("nyStat").textContent = why; });
+}
+function nyGot(r){
+  nySt = r;
+  const arc = r.items.find(x => x.key === "arc");
+  if(arc && arc.act && arc.level !== "wait") nyRows = arc.rows;
+  if(!nyStage) nyStage = (r.items.find(x => x.key === r.next) || {stage:"open"}).stage;
+  nyPaint();
+  paintNewYear(r);
+}
+/* どこかの窓が閉じた・保存が終わった。**準備の画面を開いているときだけ見直す** */
+function nySaved(){ if($("nyDlg").open && nySt) loadNewYear(); }
+
+/* 押す先。**どの窓も、準備の画面の上に開く。** 準備の画面は閉じない
+   （閉じると、どこまでやったかを見失う） */
+const NY_ACT = {
+  arc:     ["保管を進める",       () => { nyRows = null; openArcDlg(nyY - 1); }],
+  roster:  ["クラス・専科を開く", () => openRosterDlg()],
+  tanpopo: ["組分けを開く",       () => openTpGroupDlg()],
+  target:  ["出す先を決める",     () => openTgDlg()],
+  base:    ["基本時間割を開く",   () => openBaseDlg()],
+  events:  ["行事表を貼る",       () => openEventsDlg()],
+  ab:      ["起点を直す",         () => openAbDlg()],
+  plan:    ["週案シートを作る",   () => makePlanSheets()]
+};
+const NY_MARK = {ok:"✓", ng:"・", wait:"－", skip:"✓"};
+
+function nyPaint(){
+  const r = nySt, st = r ? r.stages : [];
+  /* 入口。**中身だけを替え、作り直さない**（位置も焦点も動かさない） */
+  const box = $("nySteps");
+  if(!box.children.length)
+    box.innerHTML = [1, 2, 3, 4, 5].map(i =>
+      "<button class='ipstep' data-i='" + (i - 1) + "'><b></b><span></span></button>").join("");
+  [...box.children].forEach((b, i) => {
+    const s = st[i];
+    b.disabled = !s;
+    b.firstChild.textContent = s ? (i + 1) + " " + s.label : "";
+    b.lastChild.textContent = s ? s.state : "見ています";
+    if(s && s.key === nyStage) b.setAttribute("aria-current", "step");
+    else b.removeAttribute("aria-current");
+    b.onclick = () => { nyStage = s.key; nyPaint(); };
+  });
+  $("nyStat").textContent = !r ? ""
+    : r.off ? "この画面を使い始める前の年度（知らせは出ない）"
+    : r.done ? "全部済んだ" : "残り " + r.left;
+  const mine = r ? r.items.filter(x => x.stage === nyStage) : [];
+  const now = mine.find(x => x.level === "ng");       /* 強く塗るのは、この項目だけ */
+  $("nyOut").innerHTML = mine.map(x => nyItem(x, x === now)).join("");
+  wireHelp();
+  for(const b of $("nyOut").querySelectorAll("[data-a]"))
+    b.onclick = () => { if(Wait.guard()) Backend.readyYear(NY_ACT[b.dataset.a][1]); };
+  for(const b of $("nyOut").querySelectorAll("[data-skip]"))
+    b.onclick = () => nyTick("skip." + b.dataset.skip, b.dataset.on === "1");
+  nyPaintNext(!!now);
+}
+function nyItem(x, now){
+  const off = x.level === "wait", act = NY_ACT[x.act];
+  /* 合っているかを人が見るだけの項目は、「合っている」のほうを次の一手にする */
+  const look = now && x.key === "variant" && x.skip;
+  return "<div class='nyit " + x.level + "'>"
+    + "<span class='nymk' aria-hidden='true'>" + NY_MARK[x.level] + "</span>"
+    + "<div class='nytx'><b data-help='ny_" + x.key + "'>" + escText(x.label) + "</b>"
+    + "<p>" + escText(x.state)
+    + (x.level === "skip" ? "（「" + escText(x.skip) + "」と決めた" + (x.by ? "・" + escText(whoName(x.by)) : "") + "）" : "")
+    + "</p>" + (x.detail && x.level !== "skip" ? "<p class='hint'>" + escText(x.detail) + "</p>" : "") + "</div>"
+    + (x.skip && x.level !== "wait" && x.level !== "ok"
+       ? "<button class='btn" + (look ? " go" : "") + "' data-skip='" + x.key + "' data-on='" + (x.level === "skip" ? 0 : 1) + "'>"
+         + (x.level === "skip" ? "決め直す" : escText(x.skip)) + "</button>" : "")
+    + "<button class='btn" + (now && !look ? " go" : "") + "' data-a='" + x.act + "'"
+    + (off ? " disabled" : "") + ">" + act[0] + "</button></div>";
+}
+
+/* 右下の次の一手。**いつも同じ場所。** この段に残りがあるあいだは塗らない */
+function nyNextStage(){
+  const s = nySt.stages, i = s.findIndex(x => x.key === nyStage);
+  if(nySt.items.some(x => x.stage === nyStage && x.level === "ng")) return s[i + 1] || null;
+  /* **先へ進むほうを先に探す。** 飛ばしてきた段へは、先に残りが無くなってから戻る */
+  const has = x => nySt.items.some(y => y.stage === x.key && y.level === "ng");
+  return s.slice(i + 1).find(has) || s.slice(0, i).find(has) || (nyStage === "open" ? null : s[4]);
+}
+function nyPaintNext(busy){
+  const b = $("nyNext");
+  b.hidden = !nySt;
+  if(!nySt) return;
+  const to = nyNextStage();
+  b.textContent = to ? "次へ：" + (nySt.stages.indexOf(to) + 1) + " " + to.label
+                     : md(parseISO(nySt.start)) + "の週を開いて見る";
+  b.classList.toggle("go", !busy);
+}
+function nyGoNext(){
+  const to = nyNextStage();
+  if(to){ nyStage = to.key; return nyPaint(); }
+  nyBack = null;                       /* 準備した週に、そのまま残る */
+  $("nyDlg").close();
+  openView({kind:"class", cls:allClasses()[0]});
+}
+
+function nyTick(key, on){
+  if(!Wait.guard()) return;
+  const w = Wait.begin("記録しています", true), me = ++nySeq;
+  Backend.tickYearSetup(nyY, key, on, nyRows,
+    r => { Wait.end(w); if(me === nySeq) nyGot(r); },
+    why => { Wait.end(w); toast(why); });
+}
+
+/* 週案シートを作る。**これまではエディタからしか走らせられなかった。** */
+function makePlanSheets(){
+  if(!Wait.guard()) return;
+  const w = Wait.begin("週案シートを作っています", true);
+  Backend.setupPlanSheets(r => {
+    Wait.end(w);
+    toast("週案シートを " + ((r && r.made && r.made.length) || 0) + " 枚作った");
+    nySaved();
+  }, why => { Wait.end(w); toast(why); });
+}
+
+/* ── たんぽぽ時間割の出す先（既定の1本だけ）────────────
+   2本以上を持つ・名前を変えるのは、たんぽぽの面の「出す先を直す」で。 */
+let tgList = [];
+function openTgDlg(){
+  $("tgWhy").innerHTML = "";
+  Backend.tpTargets(list => {
+    tgList = list;
+    const now = list.find(x => x.def);
+    $("tgNow").textContent = now ? "今は「" + now.name + "」" : "まだ無い";
+    $("tgUrl").value = now ? now.url : "";
+    $("tgDlg").showModal();
+  }, why => toast(why));
+}
+function saveTgDlg(){
+  const url = $("tgUrl").value.trim();
+  const bad = why => { $("tgWhy").innerHTML = "<div class='box'>" + escText(why) + "</div>"; };
+  if(!url) return bad("URLを貼る");
+  if(!Wait.guard()) return;
+  const w = Wait.begin("出す先を確かめています", true, $("tgSave"));
+  const ng = why => { Wait.end(w); bad(why); };
+  /* **開けることを確かめてから入れる。** 開けないURLを入れても、出すときまで気づけない */
+  Backend.testTpTarget(url, r => {
+    if(!r.ok) return ng(r.why || "このURLのファイルを開けない");
+    const list = tgList.map(x => Object.assign({}, x));
+    const now = list.find(x => x.def);
+    if(now){ now.url = url; if(r.file) now.name = r.file; }
+    else list.push({name: r.file || "たんぽぽ時間割", url, def: true});
+    Backend.saveTpTargets(list, () => {
+      Wait.end(w);
+      tpTargets = null;                /* たんぽぽの面は、次に開いたとき読み直す */
+      $("tgDlg").close();
+      toast("出す先を「" + (r.file || "たんぽぽ時間割") + "」にした");
+    }, ng);
+  }, ng);
+}
+/* ▲ src/js/newyear.js ▲ */
 /* ▼ src/js/renraku.js ▼ */
 "use strict";
 /* ── 連絡帳（A4よこ）────────────────────────────────
@@ -17457,10 +17596,11 @@ function refreshWeek(){
      週を繰ったのに、見ている面だけ前の週のまま、にしない */
   redrawCenter(true);
 }
-function goWeek(n){
+const goWeek = n => gotoMonday(addDays(monday, n));
+function gotoMonday(to){
   saveNow();                      /* 週を出る前に、この端末の控えを書き切る */
   Backend.flush();                /* 週を出る前に、書いたぶんを送る */
-  monday = addDays(monday, n);
+  monday = to;
   const fresh = !db.years[String(fy())];
   clearSelection();
   /* **待たせない。** 手元の控えで先に描いて、シートが届いたら描き直す */
@@ -17470,6 +17610,8 @@ function goWeek(n){
   };
   loadAndDraw(draw, "週を開いています", () => Backend.prefetchNeighbors());  /* 前後の週を先に読む */
 }
+/* 窓の後ろに見えている面を、読み直した中身で描き直す */
+function refreshBehind(){ if(view.kind === "gate") drawGate(); else refreshWeek(); }
 
 /* ── 入力ロック ──────────────────────────────
    **押すまで、この画面からは直せない。**
@@ -17879,15 +18021,31 @@ function wire(){
     baseVar = "B"; drawBaseGrid();
     toast(escText(c) + " のA週をB週へ写した。違うところだけ直す");
   });
-  on("basePrev","click", () => {
-    const c = $("baseCls").value, prev = db.years[String(fy() - 1)];
-    /* 前年度に途中から改めた版があれば、**いちばん後の版**（年度末の時間割）を写す */
-    const pv = prev && ((prev.baseFrom || {})[c] || []).slice(-1)[0] || (prev && prev.base[c]);
-    if(!pv) return toast("前年度に " + escText(c) + " の基本時間割が無い");
+  /* 前年度に途中から改めた版があれば、**いちばん後の版**（年度末の時間割）を写す */
+  const prevBase = (prev, c) => prev
+    && (((prev.baseFrom || {})[c] || []).slice(-1)[0] || (prev.base || {})[c]);
+  const putPrev = (c, pv) =>
     baseEdit(c, t => { t.A = clone(pv.A || {}); t.B = clone(pv.B || {}); });
+  on("basePrev","click", () => Backend.ensurePrevYear(prev => {
+    const c = $("baseCls").value, pv = prevBase(prev, c);
+    if(!pv) return toast("前年度に " + escText(c) + " の基本時間割が無い");
+    putPrev(c, pv);
     drawBaseGrid();
     toast("前年度の " + escText(c) + " を写した");
-  });
+  }));
+  /* **空のクラスだけに、まとめて写す。** 1組ずつだと、20組で20回選び直すことになる。
+     1コマでも入っているクラスには触らない */
+  on("basePrevAll","click", () => Backend.ensurePrevYear(prev => {
+    const n = k => Object.keys(k || {}).length;
+    const cs = allClasses().filter(c => {
+      const now = (bsDraft ? bsDraft.base : Y().base)[c] || {}, pv = prevBase(prev, c);
+      return !n(now.A) && !n(now.B) && pv && (n(pv.A) || n(pv.B));
+    });
+    if(!cs.length) return toast("写せるクラスが無い（空のクラスが無いか、前年度の時間割が無い）");
+    for(const c of cs) putPrev(c, prevBase(prev, c));
+    drawBaseGrid();
+    toast("空だった " + cs.length + "組に、前年度の基本時間割を写した");
+  }));
   /* 窓を閉じたら紙を組み直す。**ボタンではなく窓の close に付ける。**
      ✕ で閉じても、Esc で閉じても、同じことが起きないと直したものが紙に出ない */
   on("baseDlg","close", () => { if(view.kind !== "gate") buildSheet(); });
@@ -18024,9 +18182,16 @@ function wire(){
   /* **案を入れずに閉じても、希望は残す。** 希望はその人の持ちもので、
      案とは別のもの（触っていなければ1コマも書かない） */
   on("spmDlg","close", () => { if(spmSaveWish()) toast("<b>専科の希望を端末内の控えデータに置いた。</b>保存を押す"); });
-  /* 新年度の設定。**ふだんは管理・システムの中だけ。**
-     未了のあいだだけ、左メニューにも出る（結線は admindlg.js） */
+  /* 新年度の準備。未了のあいだだけ、左メニューにも出る（→ newyear.js） */
   on("nyOpen","click", () => { $("adminDlg").close(); openNewYearDlg(); });
+  on("arcOpen","click", () => { $("adminDlg").close(); openArcDlg(); });
+  on("nyYear","change", e => nyPickYear(+e.target.value));
+  on("nyNext","click", nyGoNext);
+  on("nyDlg","close", nyClosed);
+  on("tgSave","click", saveTgDlg);
+  /* **どの窓も準備の画面の上に開く。** 閉じたら、その場で状態を見直す */
+  for(const id of ["rosterDlg","tpGrpDlg","tgDlg","baseDlg","evDlg","abDlg","arcDlg"])
+    on(id,"close", nySaved);
   on("rsAb","click", openAbDlg);
   on("abSave","click", saveAb);
   on("evRead","click", evRead);
@@ -18256,19 +18421,20 @@ function wire(){
     rsDraft.week1 = v;
     rsDirty = true; paintRsSave();
   });
-  on("rsPrev","click", () => {
-    const prev = db.years[String(fy() - 1)];
-    if(!prev) return toast("前年度のデータがまだ無い");
+  on("rsPrev","click", () => Backend.ensurePrevYear(prev => {
+    if(!prev) return toast((fy() - 1) + "年度の編成は、シートにも残っていない");
     if(!rsDraft) return;
     rsDraft.classes  = clone(prev.classes);
     rsDraft.specials = clone(prev.specials);
     rsDirty = true; drawRoster();
-    toast("前年度の編成を下書きに写した。「保存して閉じる」で入る");
-  });
+    toast("前年度の編成を下書きに写した。「" + $("rsSave").textContent + "」で入る");
+  }));
   /* 「保存して閉じる」─ 下書きを本体へ入れてシートへ送ってから閉じる。
      直すところが無ければそのまま閉じる。 */
   on("rsSave","click", () => {
-    if(rsDirty){
+    /* **決めていない年度は、直していなくても入れる。** 前年と同じ形の年に、
+       押したのに何も入らず、いつまでも「まだ」のままになっていた */
+    if(rsDirty || rsAsk){
       applyRosterDraft_(rsDraft);
       rsDirty = false;
       toast("編成を保存した");
@@ -18414,7 +18580,7 @@ function start(){
        捨てた週はシートに残っているので、開けば読み直される。 */
     if(pruneWeeks(KEEP_WEEKS)) saveNow();
     if(view.kind === "gate") drawGate();
-    /* 新年度の設定が未了なら、左メニューに出す。**4/1 から、済むまで。**
+    /* 新年度の準備が未了なら、左メニューに出す。**4/1 から、済むまで。**
        立ち上がりの1回だけみに行く（週を繰るたびにみに行かない） */
     if(!Backend.isGas() || Backend.info().isAdmin) pollNewYear();
   });

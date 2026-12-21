@@ -52,51 +52,35 @@ await p.addInitScript(() => {
   window.__nyTicks = {};
   window.__nyPlan = false;
   window.__nyEvents = false;
-  /* 新年度の設定。**本番は checkYear がシートを見て決める。**
-     ここでは、押した・貼ったが手順に効くかどうかだけを見る */
+  /* 新年度の準備。**本番は gas/Store.gs yearSetup がシートを見て決める**（storecheck が見る）。
+     ここでは、返ってきた状態のとおりに段・項目・次の一手が出るかだけを見る */
   window.__nySetup = y => {
-    const T = window.__nyTicks || {};
-    const it = (key, group, label, level, act, hand) =>
-      ({key, group, label, level, detail:"いまの状態", fix:"こうする", act, hand:!!hand,
-        why:"やらないとこうなる、という理由", mins:3,
-        undo: key === "arc.purge"
-              ? "**ここだけは元に戻せません。**複製にはそのまま残っています。"
-              : "戻せます。やり直せます。",
-        wait:"",
-        by: hand && T[key] ? "tanaka@edu.nishi.or.jp" : "",
-        at: hand && T[key] ? "2027-04-02 09:00" : ""});
-    const items = [
-      it("arc.count",  "① 前年度を退避する", "前年度の週案の量を数える", "ok", "admin"),
-      it("arc.copy",   "① 前年度を退避する", "ドライブで、このファイルを丸ごと複製する",
-         T["arc.copy"] ? "ok" : "ng", "admin", true),
-      it("arc.verify", "① 前年度を退避する", "複製と本体を照合する", "ok", "admin"),
-      it("arc.purge",  "① 前年度を退避する", "本体から前年度の行を消す", "ok", "admin"),
-      it("roster",   "② 新年度のかたちを入れる", "学級編成を新年度に直す", "ok", "roster"),
-      it("specials", "② 新年度のかたちを入れる", "専科の担当を新年度の人に直した",
-         T["specials"] ? "ok" : "ng", "roster", true),
-      it("week1",    "② 新年度のかたちを入れる", "第1週の月曜を入れる", "ok", "roster"),
-      it("base",     "② 新年度のかたちを入れる", "基本時間割をA週B週とも入れる", "ok", "base"),
-      it("events",   "③ 外とつなぐ", "年間行事計画表を貼り替える",
-         window.__nyEvents ? "ok" : "ng", "events"),
-      it("variant",  "③ 外とつなぐ", "A週B週が年間行事と合っているか確かめる", "ok", "ab"),
-      it("tanpopo",  "③ 外とつなぐ", "たんぽぽの交流級と出す先を直す", "ok", "tanpopo"),
-      it("plan",     "④ 担任が開ける形にする", "週案シートを作る",
-         window.__nyPlan ? "ok" : "ng", "plan")
-    ];
-    /* **順番を飛ばせないようにする。** 前の段に「まだ」が残っているあいだ、
-       次の段は wait を立てる（本番の Store.yearSetup と同じ決まり） */
-    let blocked = "";
-    for(const x of items){
-      x.wait = blocked && x.group !== blocked ? blocked : "";
-      if(x.level === "ng" && !blocked) blocked = x.group;
-    }
-    for(const x of items) if(x.group === blocked) x.wait = "";
-    const ng = items.filter(x => x.level === "ng").length;
-    const next = items.filter(x => x.level === "ng")[0];
+    const T = window.__nyTicks || {}, items = [];
+    const it = (key, stage, label, done, act, skip) => {
+      const cut = !done && T["skip." + key];
+      items.push({key, stage, label, level: done ? "ok" : cut ? "skip" : "ng",
+        state: done ? "入っている" : "まだ", detail:"", act, skip: skip || "", rows: key === "arc" ? 0 : undefined,
+        by: cut ? "tanaka@edu.nishi.or.jp" : "", at: cut ? "2027-04-02 09:00" : ""});
+    };
+    it("arc", "arc", (y - 1) + "年度の週案を保管する", true, "arc");
+    it("roster", "form", "クラス・専科・第1週の月曜", !!window.__nyRoster, "roster");
+    it("tanpopo", "form", "たんぽぽの交流級", false, "tanpopo", "今年は使わない");
+    it("base", "base", "基本時間割（A週・B週）", true, "base");
+    it("events", "events", "年間行事計画表", !!window.__nyEvents, "events", "今年は使わない");
+    it("variant", "events", "A週・B週", true, "ab");
+    it("plan", "open", "クラスごとの週案シート", !!window.__nyPlan, "plan");
+    if(!window.__nyRoster) Object.assign(items[items.length - 1], {level:"wait", state:"クラスを決めると作れる"});
+    const no = x => x.level === "ng" || x.level === "wait";
+    const stages = [["arc", "前年度の保管"], ["form", "クラス・専科"], ["base", "基本時間割"],
+                    ["events", "行事・A/B週"], ["open", "確かめる"]].map(a => {
+      const n = items.filter(x => x.stage === a[0] && no(x)).length;
+      return {key:a[0], label:a[1], left:n, state: n ? "残り " + n : "済み"};
+    });
+    const left = items.filter(no).length, next = items.find(x => x.level === "ng");
     /* 使い始める前の年度には知らせを出さない（設定「新年度の準備を出す年度から」） */
     const since = window.__nySince === undefined ? 2027 : window.__nySince;
-    return {year:y, prev:y - 1, items, ng, done: ng === 0,
-            off: since > 0 && y < since, from: since,
+    return {year:y, prev:y - 1, stages, items, left, done: left === 0,
+            off: since > 0 && y < since, from: since, start: firstMonday(y),
             next: next ? next.key : "", file:"週案 2026（高木北）"};
   };
   const DATA = {
@@ -269,7 +253,7 @@ await p.addInitScript(() => {
                                sheets:Object.keys(names).length,
                                ms:120, waitMs:40}), wlag);
       },
-      apiWriteRoster(y, c, s, w, tp){ call("apiWriteRoster", [y, c, s, w, tp]); setTimeout(() => okFn({}), 0); },
+      apiWriteRoster(y, c, s, w, tp, fix){ call("apiWriteRoster", [y, c, s, w, tp, fix]); setTimeout(() => okFn({}), 0); },
       /* たんぽぽの出す先。**1本とはかぎらない。** */
       /* たんぽぽへの提出。**週ごとに立て直す印。** */
       apiTpSubmit(y, mon, cls, on){
@@ -363,14 +347,12 @@ await p.addInitScript(() => {
           url:"https://docs.google.com/spreadsheets/d/EVIMP/edit",
           rows: window.__evSheetRows || []}), 0);
       },
-      apiYearSetup(y){
-        call("apiYearSetup", [y]);
+      apiYearSetup(y, today, rows){
+        call("apiYearSetup", [y, today, rows]);
         setTimeout(() => okFn(window.__nySetup(y)), 0);
       },
       apiTickYearSetup(y, key, on){
         call("apiTickYearSetup", [y, key, on]);
-        if(["arc.copy", "specials"].indexOf(key) < 0)
-          return void setTimeout(() => ngFn(new Error("記録できない手順です")), 0);
         (window.__nyTicks || (window.__nyTicks = {}))[key] = !!on;
         setTimeout(() => okFn(window.__nySetup(y)), 0);
       },
@@ -416,6 +398,8 @@ await p.addInitScript(() => {
       apiArchiveCount(y){
         call("apiArchiveCount", [y]);
         setTimeout(() => okFn({year:y, rows:1200, cells:1100, file:"週案 2026年度",
+          ...(window.__arAsk ? {keepers:["kanri@edu.nishi.or.jp"]}
+                             : {copyUrl:"https://docs.google.com/spreadsheets/d/HONTAI/copy"}),
           from:"2025-04-07", to:"2026-03-20", done:window.__arcDone || null,
           sheets:[{name:"週案 5-3", rows:800, cells:760},
                   {name:"週案 5年",  rows:400, cells:340}]}), 0);
@@ -1496,6 +1480,7 @@ await p.locator("#adminDlg .dlgx").click(); await p.waitForTimeout(200);
    画面は数える・照合する・消すだけ。本体のURLは変わらない。 */
 console.log("\n■ 年度の退避（①数える ②複製 ③照合 ④消す）");
 await p.locator(".side .admin").click(); await p.waitForTimeout(250);
+await p.locator("#arcOpen").click(); await p.waitForTimeout(250);
 ok("既定は1つ前の年度",
    await p.evaluate(() => +document.getElementById("arYear").value) === 2025,
    await p.evaluate(() => document.getElementById("arYear").value));
@@ -1519,9 +1504,10 @@ ok("複製の名前をこちらで決めて見せる",
 ok("複製元のファイル名も見せる",
    (await p.locator("#arFile").innerText()).indexOf("週案 2026年度") >= 0,
    await p.locator("#arFile").innerText());
-ok("デプロイしないことを手順に書く",
-   (await p.locator("#arStep2").innerText()).indexOf("デプロイしない") >= 0,
-   await p.locator("#arStep2").innerText());
+ok("管理者には、複製の画面を開くボタンが出る",
+   await p.locator("#arCopy").isVisible() === true
+   && (await p.locator("#arCopy").getAttribute("href")).indexOf("/copy") > 0
+   && await p.locator("#arCopyAsk").isHidden() === true);
 ok("数えただけでは、まだ消せない",
    await p.evaluate(() => document.getElementById("arStep4").hidden) === true);
 
@@ -1557,7 +1543,22 @@ ok("消したあとは ④ を引っこめる",
 ok("退避先のURLをそのまま渡す",
    (await lastCall("apiArchivePurge")).args[1].indexOf("COPY") >= 0,
    await lastCall("apiArchivePurge"));
-await p.locator("#adminDlg .dlgx").click(); await p.waitForTimeout(200);
+/* 元のファイルを開けない人には、押せないボタンではなく、頼む相手を出す */
+await p.evaluate(() => { window.__arAsk = true; });
+await p.locator("#arCount").click(); await p.waitForTimeout(300);
+ok("管理者でない人には、頼む相手の名前を出す",
+   await p.locator("#arCopyDo").isHidden() === true
+   && (await p.locator("#arCopyAsk").innerText()).indexOf("kanri") >= 0,
+   await p.locator("#arCopyAsk").innerText());
+await p.evaluate(() => { window.__arAsk = false; });
+/* **まだ使っている年度は、数えても先へ進ませない** */
+await p.locator("#arYear").fill("2026");
+await p.locator("#arCount").click(); await p.waitForTimeout(300);
+ok("まだ使っている年度は、いつからかを言って ② を出さない",
+   await p.locator("#arStep2").isHidden() === true
+   && (await p.locator("#arStat").innerText()).indexOf("4/5(月) から") >= 0,
+   await p.locator("#arStat").innerText());
+await p.locator("#arcDlg .dlgx").click(); await p.waitForTimeout(200);
 
 /* **退避した年度を開いたら、黙って紙を出さない。**
    週案の行はもう無いので、基本時間割だけの紙が出る。それを黙って出すと
@@ -1715,7 +1716,7 @@ ok("出す先を消しても、向こうのファイルは消さない（一覧�
 
 console.log("\n■ 新しい年度の準備は、順に1つずつ");
 await p.evaluate(() => {
-  window.__nyTicks = {}; window.__nyPlan = false; window.__nyEvents = false;
+  window.__nyTicks = {}; window.__nyPlan = false; window.__nyEvents = false; window.__nyRoster = false;
   for(const d of document.querySelectorAll("dialog")) if(d.open) d.close();
   pollNewYear();
 });
@@ -1735,62 +1736,72 @@ ok("色だけに頼らない（「未了」の字を添える）",
    await p.locator("#navNewYear").innerText());
 await p.locator("#navNewYear").click(); await p.waitForTimeout(500);
 ok("押すと、準備の画面が開く", await p.locator("#nyDlg").evaluate(e => e.open) === true);
-ok("つぎにやることを1つだけ大きく出す（迷わせない）",
-   await p.locator(".nynext").count() === 1, await p.locator(".nynext").count());
-ok("そのやることに、なぜ要るかが添えてある",
-   (await p.locator(".nynwhy").innerText()).length > 5,
-   await p.locator(".nynwhy").innerText());
-ok("元に戻せるかを、必ず出す", await p.locator(".nynundo").count() === 1);
-ok("戻せない手順には ⚠ を付ける（表の中）",
-   await p.locator("table.ny .nyno").count() === 1,
-   await p.locator("table.ny .nyno").count());
-ok("戻せる手順には ◯ を付ける", await p.locator("table.ny .nyyes").count() > 1);
-ok("いまやる行に「いまここ」を出す", await p.locator("table.ny .nynow").count() === 1);
-ok("まだ順番でない段は、順番でないと言う",
-   await p.locator("table.ny tr.later").count() > 0,
-   await p.locator("table.ny tr.later").count());
-ok("まだ順番でない段のボタンは押せない",
-   await p.locator("table.ny tr.later .nygo").first().isDisabled() === true);
-ok("機械が判定する手順は、チェックボックスを出さない",
-   await p.locator("table.ny tr").filter({hasText:"基本時間割"}).locator(".nytick").count() === 0);
-
-/* 人しか判定できない手順を、押して記録する */
-await p.locator(".nyntick").click(); await p.waitForTimeout(500);
-const tk = await lastCall("apiTickYearSetup");
-ok("押すと、誰がいつ押したかをサーバへ記録する",
-   !!tk && tk.args[1] === "arc.copy" && tk.args[2] === true, tk && tk.args);
-ok("押すと、つぎにやることが次の手順へ進む",
-   (await p.locator(".nynttl").innerText()).indexOf("複製") < 0,
-   await p.locator(".nynttl").innerText());
-
-/* 週案シートを作る。**これまではエディタからしか走らせられなかった。**
-   ①②③が済むまで④は順番でないので、そこまで進めた形にしてから押す */
-await p.evaluate(() => {
-  window.__nyTicks = {"arc.copy":true, "specials":true};
-  window.__nyEvents = true;
-  loadNewYear();
+const ny = () => p.evaluate(() => {
+  const vis = e => e.getClientRects().length > 0, box = e => { const r = e.getBoundingClientRect();
+    return [r.left, r.top, r.width].map(Math.round).join(","); };
+  return {st: [...document.querySelectorAll("#nySteps span")].map(e => e.textContent),
+    cur: [...document.querySelectorAll("#nySteps button")].findIndex(e => e.hasAttribute("aria-current")) + 1,
+    go: [...document.querySelectorAll("#nyDlg .btn.go")].filter(vis).map(e => e.textContent),
+    it: [...document.querySelectorAll(".nyit")].length,
+    pos: box(document.getElementById("nySteps")) + " " + box(document.getElementById("nyNext"))};
 });
-await p.waitForTimeout(400);
-ok("前の段が済むと、次の段のボタンが押せるようになる",
-   await p.locator("table.ny .nygo").filter({hasText:"週案シートを作る"}).isDisabled() === false);
-await p.evaluate(() => { window.__calls.length = 0; });
-await p.locator("table.ny .nygo").filter({hasText:"週案シートを作る"}).click();
-await p.waitForTimeout(500);
+let n0 = await ny();
+ok("入口は5つとも出ていて、状態が付いている", n0.st.join("／") === "済み／残り 2／済み／残り 1／残り 1", n0.st);
+ok("残りのある最初の段が開いている", n0.cur === 2 && n0.it === 2, n0);
+ok("強い塗りは、次の一手の1つだけ", n0.go.join() === "クラス・専科を開く", n0.go);
+ok("年度は今日の日付で決めて、サーバへ渡す", await (async () => {
+     const a = (await lastCall("apiYearSetup")).args;
+     return a[0] === 2026 && /^2026-\d\d-\d\d$/.test(a[1]); })() === true, await lastCall("apiYearSetup"));
+
+/* どの窓も準備の画面の上に開き、閉じたら戻る。**直していなくても決められる** */
+await p.locator("[data-a=roster]").click(); await p.waitForTimeout(400);
+ok("クラス・専科の窓は、準備の画面の上に開く", await p.evaluate(() =>
+   document.getElementById("rosterDlg").open && document.getElementById("nyDlg").open) === true);
+await p.evaluate(() => { window.__calls.length = 0; window.__nyRoster = true; });
+await p.locator("#rsSave").click(); await p.waitForTimeout(600);
+ok("直していなくても、押せば送る（前の年と同じ形の年がある）", await (async () => {
+     const c = await lastCall("apiWriteRoster"); return !!c && c.args[5] === true; })() === true, await calls());
+let n1 = await ny();
+ok("閉じると準備の画面に戻り、状態が変わっている", n1.st[1] === "残り 1" && n1.go.join() === "組分けを開く", n1);
+ok("入口も右下のボタンも動かない", n1.pos === n0.pos, [n0.pos, n1.pos]);
+
+await p.locator("[data-skip=tanpopo]").click(); await p.waitForTimeout(500);
+const tk = await lastCall("apiTickYearSetup");
+ok("「今年は使わない」と決めると、サーバへ記録する",
+   !!tk && tk.args[0] === 2026 && tk.args[1] === "skip.tanpopo" && tk.args[2] === true, tk && tk.args);
+n1 = await ny();
+ok("段が済むと、右下の「次へ」が次の一手になる（残りのある段へ）",
+   n1.st[1] === "済み" && n1.go.join() === "次へ：4 行事・A/B週", n1);
+ok("決め直すボタンが残る", (await p.locator("[data-skip=tanpopo]").innerText()) === "決め直す");
+await p.locator("#nyNext").click(); await p.waitForTimeout(200);
+n1 = await ny();
+ok("次へで段が移っても、入口と右下は動かない", n1.cur === 4 && n1.pos === n0.pos, n1);
+
+/* 画面を半分にしても、5つの入口は横1列のまま・字も切れない */
+await p.setViewportSize({width:683, height:650}); await p.waitForTimeout(200);
+ok("幅683でも、入口は1列で字が切れず、横にはみ出さない", await p.evaluate(() => {
+     const b = [...document.querySelectorAll("#nySteps button")], d = document.querySelector("#nyDlg .dlg");
+     return new Set(b.map(e => e.getBoundingClientRect().top)).size === 1
+       && [...document.querySelectorAll("#nySteps b,#nySteps span")].every(e => e.scrollWidth <= e.clientWidth + 1)
+       && d.scrollWidth <= d.clientWidth + 1; }) === true);
+await p.setViewportSize({width:1500, height:950}); await p.waitForTimeout(200);
+await p.locator("#nySteps button").nth(4).click(); await p.waitForTimeout(200);
+await p.locator("[data-a=plan]").click(); await p.waitForTimeout(600);
 ok("週案シートを、画面から作れる",
    (await calls()).indexOf("apiSetupPlanSheets") >= 0, await calls());
 
 /* ぜんぶ済めば、左メニューから消える */
-await p.evaluate(() => {
-  window.__nyTicks = {"arc.copy":true, "specials":true};
-  window.__nyPlan = true; window.__nyEvents = true;
-  loadNewYear();
-});
+await p.evaluate(() => { window.__nyEvents = true; loadNewYear(); });
 await p.waitForTimeout(400);
 ok("ぜんぶ済むと、左メニューの知らせが消える",
    await p.locator("#navNewYear").isHidden() === true);
-ok("済んだことを言う",
-   (await p.locator("#nyStat").innerText()).indexOf("全部できています") >= 0,
-   await p.locator("#nyStat").innerText());
+ok("済んだことを言い、最後の一手は第1週を開いて見ること",
+   (await p.locator("#nyStat").innerText()) === "全部済んだ"
+   && (await ny()).go.join() === "4/6の週を開いて見る", await ny());
+/* 準備のために移した週から、開く前の週へ戻す */
+const wk0 = await p.evaluate(() => iso(nyBack));
+await p.locator("#nyDlg .dlgx").click(); await p.waitForTimeout(400);
+ok("閉じると、開く前の週に戻る", await p.evaluate(() => wkKey()) === wk0, [wk0, await p.evaluate(() => wkKey())]);
 
 console.log("\n■ A週の起点と年間行事は、シートを開かずに直せる");
 await p.evaluate(() => { for(const d of document.querySelectorAll("dialog")) if(d.open) d.close(); });
@@ -2981,7 +2992,7 @@ await p.locator("#ipGo").click(); await p.waitForTimeout(400);
 ok("全校・学年へ入れる前に、範囲を言って聞く", await p.evaluate(() =>
    $("okDlg") && $("okDlg").open) === true);
 await p.locator("#okYes").click(); await p.waitForTimeout(2000);
-await p.evaluate(() => { const e = document.querySelector(".ipstep[aria-current]");
+await p.evaluate(() => { const e = document.querySelector("#impPlanDlg .ipstep[aria-current]");
   window.__ipStep = $("impPlanDlg").open && e ? e.id.slice(-1) : ""; });
 await closeDlgs();
 ok("入れた後は、取り消す段が出る（窓を閉じない）", await p.evaluate(() => window.__ipStep) === "3",

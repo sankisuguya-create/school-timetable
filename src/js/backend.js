@@ -560,10 +560,12 @@ const Backend = (function(){
   const WATCH_MS = 180000;         /* 開きっぱなしの画面を、これごとにみに行く */
   const fresh_ = tag => (loadedWeek[tag] || 0) > Date.now() - FRESH_MS;
 
-  function applyYear(y, r){
-    if(String(y) !== String(fy())) return;  /* いま開いている年度のぶんだけ */
-    const Yr = Y();
+  function applyYear(y, r, prev){
+    if(!prev && String(y) !== String(fy())) return;  /* いま開いている年度のぶんだけ */
+    const Yr = prev ? (db.years[String(y)] || (db.years[String(y)] = newYear(+y))) : Y();
     if(r.roster){
+      /* この年度の行がシートにあるか。無ければ、まだ誰も決めていない年度 */
+      if(r.roster.own !== undefined) Yr.rosterOwn = !!r.roster.own;
       if(r.roster.classes && Object.keys(r.roster.classes).length) Yr.classes = r.roster.classes;
       if(r.roster.specials && r.roster.specials.length)            Yr.specials = r.roster.specials;
       if(r.roster.week1) Yr.week1 = r.roster.week1;
@@ -624,6 +626,28 @@ const Backend = (function(){
       })
       .apiReadYear(+y);
   }
+
+  /* 前の年度の編成と基本時間割を手元にそろえる（「前年度から写す」のもと）。
+     **この端末で前の年度を開いたことが無くても写せるようにする。**
+     返すのは年度の入れ物。シートに何も無ければ null */
+  function ensurePrevYear(after){
+    const y = String(fy() - 1);
+    if(!onGas || loadedYear[y]) return after(db.years[y] || null);
+    const w = Wait.begin("前の年度を読んでいます", false);
+    google.script.run
+      .withSuccessHandler(r => {
+        Wait.end(w);
+        if(!r || !r.roster || !Object.keys(r.roster.classes || {}).length) return after(null);
+        applyYear(y, r, true);
+        after(db.years[y]);
+      })
+      .withFailureHandler(e => { Wait.end(w);
+        notify("前の年度を読めなかった（" + escText(String(e && e.message)) + "）");
+        after(null); })
+      .apiReadYear(+y);
+  }
+  /* 開いている年度を、控えを使わずに読み直す */
+  function rereadYear(after){ delete loadedYear[String(fy())]; ensureYear(after); }
 
   /* **その画面に要るシートだけを読む。**
      週案はクラスごとに1枚あるので、全部読むと27枚ぶん待つことになる。
@@ -901,15 +925,16 @@ const Backend = (function(){
      名簿・基本時間割・教科の表し方は、週をまたいだ学校全体の形で、
      送っているあいだに閉じられると「端末にはある・シートには無い」が
      誰にも分からないまま残る。だから同じ全面表示と警告を出す */
-  function saveRoster(){
+  /* confirm ＝ 学級編成の窓で決めた（新年度の準備の「済み」になる） */
+  function saveRoster(confirm){
     if(!onGas) return save();
     const Yr = Y();
     const w = Wait.begin("学級編成を保存しています", true);
     google.script.run
-      .withSuccessHandler(() => Wait.end(w))
+      .withSuccessHandler(() => { Wait.end(w); Yr.rosterOwn = true; nySaved(); })
       .withFailureHandler(e => { Wait.end(w);
         notify("学級編成を保存できなかった（" + escText(String(e && e.message)) + "）"); })
-      .apiWriteRoster(fy(), Yr.classes, Yr.specials, Yr.week1, Yr.tanpopo || {});
+      .apiWriteRoster(fy(), Yr.classes, Yr.specials, Yr.week1, Yr.tanpopo || {}, !!confirm);
   }
   /* 教科の表し方。**クラスや年度に紐づかない**（学校で1つ）ので年度を送らない。
      手元では送る先が無いので、控えだけ書いて済にする */
@@ -947,7 +972,7 @@ const Backend = (function(){
     const table = baseTable_(list);
     const w = Wait.begin("基本時間割を保存しています", true);
     google.script.run
-      .withSuccessHandler(r => { Wait.end(w); after && after(r); })
+      .withSuccessHandler(r => { Wait.end(w); after && after(r); nySaved(); })
       .withFailureHandler(e => { Wait.end(w);
         notify("基本時間割を保存できなかった（" + escText(String(e && e.message)) + "）"); })
       .apiWriteBaseAll(fy(), table);
@@ -1197,19 +1222,21 @@ const Backend = (function(){
 
   /* ── 新年度の設定 ────────────────────────────
      手順と、いまどこまで済んでいるか。**シートを見ないと分からない。** */
-  function yearSetup(ok, ng){
+  /* 新年度の準備の状態。**年度は開いている週からではなく、渡されたものを使う。**
+     rows は前に数えた前年度の行数（渡すと数え直さない）。今日は端末の日付 */
+  function yearSetup(year, rows, ok, ng){
     if(!onGas) return ng("手元では分からない（シートを見ないと判定できない）");
     google.script.run
       .withSuccessHandler(r => ok(r))
       .withFailureHandler(e => ng("読めなかった（" + (e && e.message) + "）"))
-      .apiYearSetup(fy());
+      .apiYearSetup(+year, iso(new Date()), rows);
   }
-  function tickYearSetup(key, on, ok, ng){
+  function tickYearSetup(year, key, on, rows, ok, ng){
     if(!onGas) return ng("手元では記録できない");
     google.script.run
       .withSuccessHandler(r => ok(r))
       .withFailureHandler(e => ng(String((e && e.message) || "記録できなかった")))
-      .apiTickYearSetup(fy(), key, !!on);
+      .apiTickYearSetup(+year, key, !!on, iso(new Date()), rows);
   }
   function setupPlanSheets(ok, ng){
     if(!onGas) return ng("手元ではシートを作れない");
@@ -1286,6 +1313,7 @@ const Backend = (function(){
           archiveCount, archiveVerify, archivePurge, exportWeek,
           tpTargets, saveTpTargets, testTpTarget, tpSubmit,
           unitManager, saveUnit, clearUnitStart, deleteUnit, saveUnitTerms, unitCapacity,
+          ensureYear, ensurePrevYear, rereadYear,
           yearSetup, tickYearSetup, setupPlanSheets, saveVariantOrigin, saveEvents,
           exportPlanSheet, exportSlide, eventSheetEnsure, eventSheetRead};
 })();
