@@ -1090,6 +1090,7 @@ ok("送れないまま控えができている", await p.evaluate(() =>
    開き直しで失われることがある（空の頁でも100回中13回。触らなければ0回）。
    前はここで印を localStorage から読んでいて、以後の検査が毎回違う所で落ちた。 */
 const cdp = await p.context().newCDPSession(p);
+await cdp.send("Page.enable");          /* これが無いと差し込みが働かない */
 const failBoot = await cdp.send("Page.addScriptToEvaluateOnNewDocument",
   {source:"window.__failWrite = true;"});
 await p.reload();
