@@ -1184,6 +1184,12 @@ a.btn{color:inherit;text-decoration:none}
 #tyPrev{max-height:26vh;overflow:auto}
 #baseAm{min-height:var(--btn-h,44px);align-items:center}
 #baseAm[hidden]{display:none}
+#vacOpen{width:100%;margin-top:8px}
+#vacDlg input[type=date]{height:44px;padding:0 10px;font-size:15px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--bg);color:inherit}
+#vacStat{min-height:5.4em;line-height:1.8}
+#vacGo{min-width:10em}
+#vacHistWrap h3{margin:18px 0 6px;font-size:14px}
+#vacHist .row{justify-content:space-between;min-height:44px}
 #tyDay[open] ~ #tyPrev{max-height:12vh}
 #tyWhere{margin:0 0 4px;padding-left:1.6em;line-height:1.9}
 #tySet{margin-top:10px}
@@ -2941,6 +2947,8 @@ body.mob .mpaper,body.mob .gvpaper,body.mob .cvpaper{place-self:center}
             <i id="dayPeek"></i></summary>
           <div class="dayin"><div class="dayrow" id="dayRow"></div></div>
         </details>
+        <!-- 畳みの外に置く。中に入れると、期間で入れられることに気づけない -->
+        <button class="btn" id="vacOpen" type="button">長期休みをまとめて入れる…</button>
       </div>
 
     </aside>
@@ -3449,6 +3457,17 @@ body.mob .mpaper,body.mob .gvpaper,body.mob .cvpaper{place-self:center}
   </div>
 </div></dialog>
 
+<!-- 長期休みを期間でまとめて休みにする（js/vacation.js）。全学年の面からだけ開く -->
+<dialog id="vacDlg"><div class="dlg">
+  <h2>長期休みをまとめて休みにする <span class="subttl" id="vacFy"></span></h2>
+  <p>期間の平日を、<b>全クラスで「休み」</b>にします。コマの中身は消えません。</p>
+  <div class="row"><label>始まり <input type="date" id="vacFrom"></label>
+    <label>終わり <input type="date" id="vacTo"></label></div>
+  <p id="vacStat" role="status"></p>
+  <div class="end"><button class="btn go" id="vacGo"></button></div>
+  <div id="vacHistWrap" hidden><h3>この年度にまとめて入れた休み</h3><div id="vacHist"></div></div>
+</div></dialog>
+
 <!-- この日の形。**全学年の面からだけ開く。**
      効く範囲が全クラスなので、担任の画面からは押せない -->
 <dialog id="dayDlg"><div class="dlg">
@@ -3596,7 +3615,7 @@ body.mob .mpaper,body.mob .gvpaper,body.mob .cvpaper{place-self:center}
 /* 版と日付。**ここの値は build.py が VERSION の中身に差し替える。**
    src を直接ブラウザで開いたときだけ dev のまま見える。
    直すのは VERSION のほう（版を上げるのは人の手。ビルド日は埋めない）。 */
-let APP_VERSION = "1.43.0";
+let APP_VERSION = "1.44.0";
 let BUILD_DATE  = "2026-12-22";
 
 /* 時程。行を固定しない（学校ごとに違う）。
@@ -7718,7 +7737,8 @@ function impChunks(items){
 
 /* 書き終えたら呼ぶ。中身を日ごとに置き、見出しを最初の月曜に置く。
    **中身が変わらなかったコマは記録しない**（戻すものが無い） */
-function impRecFinish(rec){
+/* more ＝ 見出しに足すもの（長期休みは kind:"vac" と期間 → vacation.js） */
+function impRecFinish(rec, more){
   const keep = monday;
   const byDay = {}, weeks = {};
   let n = 0;
@@ -7738,7 +7758,7 @@ function impRecFinish(rec){
         impPut_(parseISO(m), +d, IMP_BODY + rec.id + ":" + i, text));
     }
     const head = {v:1, id: rec.id, at: Date.now(), by: myEmail(),
-                  n, weeks: Object.keys(weeks).sort(), undone: null};
+                  n, weeks: Object.keys(weeks).sort(), undone: null, ...more};
     impPutHead_(head);
     return head;
   } finally { monday = keep; }
@@ -7767,8 +7787,9 @@ const impPutHead_ = head => impPut_(impHeadMon(fy()), 0, IMP_HEAD + head.id, imp
 
 /* ── 履歴を読む ─────────────────────────────── */
 
-/* 見出しの週を読んでから、その年度の取り込みを新しい順に返す */
-function impHistory(then){
+/* 見出しの週を読んでから、その年度の取り込みを新しい順に返す。
+   kind を渡すと、その種類だけ（長期休み "vac"）。渡さなければ行事の取り込みだけ */
+function impHistory(then, kind){
   const mon = impHeadMon(fy());
   readByFy({[fyOf(mon)]: {[iso(mon)]: true}}, () => {
     const keep = monday;
@@ -7779,7 +7800,7 @@ function impHistory(then){
       for(const k in st){
         if(k.indexOf("0|" + IMP_HEAD) !== 0) continue;
         const h = impUnpack(st[k].title);
-        if(h && h.id) out.push(h);
+        if(h && h.id && (h.kind || "") === (kind || "")) out.push(h);
       }
     } finally { monday = keep; }
     out.sort((a, b) => b.at - a.at);
@@ -7958,6 +7979,169 @@ function impUndoAsk(head){
   });
 }
 /* ▲ src/js/impundo.js ▲ */
+/* ▼ src/js/vacation.js ▼ */
+/* ==================================================================
+   vacation.js — 長期休みを、期間でまとめて「休み」にする
+
+   夏休みを1日ずつ「休み」にすると30回押すことになる。始まりと終わりの日を
+   入れて、1回で入れる。**全学年の面からだけ開く**（効く範囲が全クラス）。
+
+   *書くもの*：1日ずつ入れる「休み」と同じ、全校層の `day` の1コマ（→ compose.js
+     setDayForm）。専用の持ち方を作らないので、紙・時数・たんぽぽ・カレンダーに
+     そのまま効き、入れたあとで1日だけ「ふつう」に戻すこともできる。
+   *対象*：平日だけ。土曜はもともと授業が無い。もう休みの日には書かない。
+   *年度*：開いている年度の中だけ。またぐ休み（春休み）は年度ごとに入れる。
+   *戻す*：年間行事の取り込みと同じ記録（→ impundo.js）を残し、1回で戻す。
+     見出しに kind:"vac" を付け、取り込みの履歴とは混ぜない。
+================================================================== */
+
+let vacTurn = 0;            /* 読んでいるあいだに日を変えたら、前の返事は捨てる */
+let vacNow = null;          /* いま入れられる中身 {from, to, days} */
+
+const vacDay = dt => md(dt) + "（" + DOW[(dt.getDay() + 6) % 7] + "）";
+/* 選べる範囲。**その年度のシートがある週の、月曜から土曜まで** */
+const vacMin = () => parseISO(firstMonday(fy()));
+const vacMax = () => addDays(parseISO(firstMonday(fy() + 1)), -2);
+
+/* 期間の平日を {dt, form, evs} にする。evs ＝ 休みにすると紙に出なくなる予定（全校・学年） */
+function vacDays(from, to){
+  const keep = monday, out = [];
+  try{
+    for(let dt = from; dt <= to; dt = addDays(dt, 1)){
+      const d = (dt.getDay() + 6) % 7;
+      if(d >= WEEKDAYS) continue;
+      monday = mondayOf(dt);
+      const w = week(), evs = [];
+      const seen = (bank, who) => {
+        for(const s of lessonSlots()){
+          const e = (bank || {})[ck(d, s.id)], t = e ? plain(e.title).trim() : "";
+          /* 校外行事が覆うコマは、休みの日にも出る */
+          if(!t || (bank || {})[ck(d, TRIP_SLOT + s.id)] || w.school[ck(d, TRIP_SLOT + s.id)]) continue;
+          if(!evs.some(x => x.t === t && x.who === who)) evs.push({t, who});
+        }
+      };
+      seen(w.school, "全校");
+      for(const g of Object.keys(w.grade || {}).sort()) seen(w.grade[g], g + "年");
+      out.push({dt, form: dayForm(d), evs});
+    }
+  } finally{ monday = keep; }
+  return out;
+}
+
+function openVacDlg(){
+  for(const id of ["vacFrom", "vacTo"]){
+    $(id).value = "";
+    $(id).min = iso(vacMin()); $(id).max = iso(vacMax());
+  }
+  $("vacFy").textContent = fy() + "年度";
+  vacLook();
+  vacHist();
+  $("vacDlg").showModal();
+}
+function vacPaint(html){
+  const n = vacNow ? vacNow.days.filter(x => x.form !== "off").length : 0;
+  $("vacStat").innerHTML = html;
+  $("vacGo").disabled = !n || isLocked();
+  $("vacGo").textContent = n ? n + "日を休みにする" : "休みにする";
+}
+/* 日を変えた。**入れる前に、何日ぶんで何が隠れるかを見せる** */
+function vacLook(){
+  const turn = ++vacTurn, from = parseISO($("vacFrom").value), to = parseISO($("vacTo").value);
+  vacNow = null;
+  $("vacStat").style.minHeight = "";
+  if(archivedYearNow()) return vacPaint(ARCHIVED_WHY);
+  if(!from || !to) return vacPaint("始まりの日と終わりの日を入れる。");
+  if(from > to) return vacPaint("<b>終わりの日が、始まりの日より前です。</b>");
+  if(from < vacMin() || to > vacMax())
+    return vacPaint("<b>" + fy() + "年度で選べるのは、" + vacDay(vacMin()) + "から" + vacDay(vacMax()) + "までです。</b>"
+      + "年度をまたぐ休みは、年度ごとに入れる。");
+  const weeks = {};
+  for(let m = mondayOf(from); m <= to; m = addDays(m, 7)) weeks[iso(m)] = true;
+  vacPaint("その週を読んでいます…");
+  readByFy({[fy()]: weeks}, () => {
+    if(turn !== vacTurn) return;
+    const days = vacDays(from, to), n = days.filter(x => x.form !== "off").length;
+    vacNow = {from, to, days};
+    const off = days.length - n, sp = days.filter(x => x.form === "special");
+    const evs = days.filter(x => x.form !== "off" && x.evs.length);
+    vacPaint([
+      !days.length ? "<b>この期間に平日はありません。</b>"
+        : !n ? "<b>この期間の平日は、もう全部休みです。</b>"
+        : "<b>" + vacDay(from) + "から" + vacDay(to) + "までの平日 " + n + "日</b>を休みにします。"
+          + (off ? "ほかの " + off + "日は、もう休みです。" : ""),
+      sp.length ? "特別校時の日も休みになります：" + sp.map(x => vacDay(x.dt)).join("、") : "",
+      evs.length ? "<b>⚠ 1〜6校時に予定が入っている日があります。</b>休みにすると紙に出なくなります（消えはしません）。"
+        + "<br>" + evs.slice(0, 6).map(x => vacDay(x.dt) + "　"
+            + x.evs.slice(0, 3).map(e => escText(e.t) + "（" + e.who + "）").join("・")
+            + (x.evs.length > 3 ? " ほか" + (x.evs.length - 3) + "件" : "")).join("<br>")
+        + (evs.length > 6 ? "<br>ほか " + (evs.length - 6) + "日" : "") : "",
+      n && isLocked() ? "<b>この面はロックしてある。</b>閉じて、上のロックを外すと押せる。" : ""
+    ].filter(Boolean).join("<br>"));
+  });
+}
+/* 入れる。書く前に読んであるので、サーバ側の時刻（sat）は手元にある */
+function vacGo(){
+  if(!vacNow || isLocked() || archivedYearNow()) return;
+  const {from, to} = vacNow, keep = monday, rec = impRecStart();
+  let n = 0;
+  try{
+    for(const x of vacDays(from, to)){
+      if(x.form === "off") continue;
+      monday = mondayOf(x.dt);
+      const d = Math.round((x.dt - monday) / 86400000), st = week().school, key = ck(d, DAY_SLOT);
+      const was = (st[key] || {}).sat || 0, wasT = plain((st[key] || {}).title);
+      const rk = impRecBefore(rec, monday, "school", "", d, DAY_SLOT, st[key]);
+      st[key] = {title: escText(DAY_FORM.off.label), note:"", subject:null,
+                 sat: was, by: myEmail(), at: Date.now()};
+      impRecAfter(rec, rk, st[key]);
+      Backend.cellChanged("school", "", d, DAY_SLOT, was, {year:fy(), monday:wkKey()}, wasT);
+      n++;
+    }
+  } finally{ monday = keep; }
+  impRecFinish(rec, {kind:"vac", from: iso(from), to: iso(to)});
+  save();
+  vacDone("✓ <b>" + n + "日を休みにした。まだ全員には届いていない。</b>「保存・反映」を押すと届く。");
+}
+/* 書いたあと。窓は閉じない ── 取り消す口が、そのまま下にある */
+function vacDone(html){
+  vacNow = null; vacTurn++;
+  /* 文が短くなっても、下のボタンと一覧を動かさない */
+  $("vacStat").style.minHeight = $("vacStat").offsetHeight + "px";
+  vacPaint(html);
+  redrawCenter(true);
+  drawDayPanel();
+  vacHist();
+}
+
+/* この年度にまとめて入れた休み。1つも無ければ出さない */
+function vacHist(){
+  impHistory(list => {
+    $("vacHistWrap").hidden = !list.length;
+    $("vacHist").innerHTML = list.map(h => "<div class='row'><span><b>" + vacDay(parseISO(h.from)) + "〜"
+      + vacDay(parseISO(h.to)) + "　" + h.n + "日</b>　" + escText(whoName(h.by) || "手元") + "・" + escText(impWhen(h.at)) + "</span>"
+      + (h.undone ? "<span>取り消し済み</span>"
+                  : "<button class='btn' data-vac='" + escText(h.id) + "'>取り消す…</button>") + "</div>").join("");
+    for(const b of $("vacHist").querySelectorAll("button"))
+      b.onclick = () => vacUndo(list.find(h => h.id === b.dataset.vac));
+  }, "vac");
+}
+function vacUndo(head){
+  if(isLocked()) return vacPaint("<b>この面はロックしてある。</b>閉じて、上のロックを外すと取り消せる。");
+  impUndoPlan(head, plan => {
+    const n = plan.back.length, day = x => vacDay(addDays(parseISO(x.m), x.d));
+    const sp = plan.back.filter(x => x.b);
+    const left = plan.left.length ? "あとから形を変えた " + plan.left.map(day).join("、") + " は、そのまま残します。" : "";
+    if(!n) return askOk({title:"戻す日がありません", lines:[left || "この期間は、もう休みではなくなっています。"],
+                         goLabel:null, noLabel:"閉じる"});
+    askOk({title: n + "日の休みを取り消しますか",
+      lines: ["休みにする前の形に戻します。書いてあった予定は、そのまま出てきます。",
+              sp.length ? sp.map(day).join("、") + " は特別校時に戻ります。" : "", left].filter(Boolean),
+      goLabel: "取り消す",
+      onYes: () => { impUndoApply(plan);
+        vacDone("✓ <b>" + n + "日の休みを取り消した。まだ全員には届いていない。</b>「保存・反映」を押すと届く。"); }});
+  });
+}
+/* ▲ src/js/vacation.js ▲ */
 /* ▼ src/js/compose.js ▼ */
 /* 層の合成と書き込み。**この画面のいちばん大事な決まりがここにある。**
 
@@ -15898,7 +16082,8 @@ const HELP = {
   dayform: {t:"この週の日の形",
     b:["<b>全学年の面からだけ直せます。</b>",
        "特別校時＝朝学習の行が消えて、下が上へ詰まります。",
-       "休み＝1〜6校時に斜め線。中身は消えず、戻せばそのまま出ます。"]},
+       "休み＝1〜6校時に斜め線。中身は消えず、戻せばそのまま出ます。",
+       "夏休みなどは、下の「長期休みをまとめて入れる」で期間ごと休みにできます。"]},
   gradeview: {t:"学年でならべる",
     b:["<b>合同体育や専科の巡りがそろっているか分かります。</b>",
        "ここは見るだけで、直すのは週の紙で。"]},
@@ -18637,6 +18822,12 @@ function wire(){
   on("tyCls","change", e => { db.settings.tally.classes = e.target.value; markMine("時数_クラスの順"); save(); drawTallyPreview(); });
   on("tyBlock","input", e => { db.settings.tally.block = +e.target.value || 10; markMine("時数_1日の行数"); save(); drawTallyPreview(); });
   on("tyCopy","click", tallyCopyAll);
+
+  /* 長期休み */
+  on("vacOpen","click", openVacDlg);
+  on("vacFrom","change", vacLook);
+  on("vacTo","change", vacLook);
+  on("vacGo","click", vacGo);
 
   /* パネル */
   on("pAddLink","click", addLinkToSelection);
