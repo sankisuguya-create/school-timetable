@@ -213,7 +213,7 @@ function impPlanTable_(){
   const line = x => impPlanKind === "tally"
     ? [x.cls, DOW[x.d], (SLOT_BY_ID[x.slot] || {}).name || x.slot, x.mark]
     : [iso(x.dt), (SLOT_BY_ID[x.slot] || {}).name || x.slot,
-       x.to.layer === "school" ? "全校" : x.to.target + "年", x.title,
+       x.to.layer === "school" ? "全校" : x.to.target + "年", x.next || x.title,
        x.over ? "⚠ " + x.now : x.now ? "同じ" : ""];
   /* **上書きする行を先に並べる。** 数百件の中から目で拾わせない */
   const order = impPlanRows.map((x, i) => i);
@@ -270,7 +270,7 @@ function impPlanGo(){
               ? "<b>今の予定を上書きするのは " + over.length + "件です。</b>"
                 + "（書いた人の画面に「上書きされました」と出ます）<br>"
                 + over.slice(0, 5).map(x => (x.dt.getMonth() + 1) + "/" + x.dt.getDate() + "　"
-                    + escText(x.now) + " → " + escText(x.title)).join("<br>")
+                    + escText(x.now) + " → " + escText(x.next || x.title)).join("<br>")
                 + (over.length > 5 ? "<br>ほか " + (over.length - 5) + "件" : "")
               : "今の予定を上書きするコマはありません。")
             + (impSkip.size ? "<br>チェックを外した " + impSkip.size

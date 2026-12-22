@@ -87,8 +87,10 @@ async function run(width, height){
   await p.evaluate(() => openImpPlan("events"));
   await at("初めて開く", {cur:1, go:"連携シートを開く",
     st:["シートはまだ無い", "貼ると開く", "まだ入れていない"], off:[false, true, true]});
+  ok("シートが無い間は、読むを押せない", await p.isDisabled("#ipSheetRead"));
   await p.click("#ipSheetOpen");
   await at("シートを作った", {cur:1, go:"連携シートを開く", st:["まだ貼っていない", "貼ると開く", "まだ入れていない"]});
+  ok("シートができたら、読むを押せる", await p.isEnabled("#ipSheetRead"));
   ok("シートを別のタブで開いた", await p.evaluate(() => window.__opened) === 1);
 
   /* 入れられる予定が1件も無い表 → 貼る段に残り、理由が出る */
@@ -149,6 +151,28 @@ async function run(width, height){
   await at("ロック中", {cur:2, go:"3件を入れる（押せない）"});
   ok("ロック中の理由が見える", await p.isVisible("#ipLock"));
   await p.click("#ipClose"); await p.evaluate(() => setLock(false));
+
+  /* 行事名が同じでも、備考が書き替わるなら上書き。同じ備考・備考なしの行は「同じ」 */
+  await p.evaluate(() => {
+    const L = SLOTS.filter(s => s.kind === "lesson").map(s => s.id), sc = week().school;
+    for(const d of [0, 1, 2]) sc[ck(d, L[3])] = {title:"避難訓練", note:"校庭 & 体育館".replace("&", "&amp;"), subject:null};
+    const day = i => iso(addDays(monday, i));
+    window.__sheet = [["日付","校時","対象","行事名","備考"],
+      [day(0), "4", "全校", "避難訓練", "教室で待機"], [day(1), "4", "全校", "避難訓練", "校庭 & 体育館"],
+      [day(2), "4", "全校", "避難訓練", ""]];
+    openImpPlan("events");
+  });
+  await p.waitForTimeout(250); await p.click("#ipSheetRead"); await p.waitForTimeout(250);
+  const memo = await p.evaluate(() => [...document.querySelectorAll("#ipGrid tr")].map(r => r.innerText.replace(/\s+/g, " ").trim()));
+  ok("備考だけが変わる行も、上書きとして見せる",
+     /上書きする 1件/.test(memo[1]) && /避難訓練（備考：教室で待機） ⚠ 避難訓練（備考：校庭 & 体育館）/.test(memo[2]), memo);
+  ok("備考が同じ・備考なしの行は「同じ」", memo.filter(r => /避難訓練 同じ$/.test(r)).length === 2, memo);
+  await p.click("#ipGo"); await p.waitForTimeout(150);
+  const memoAsk = await p.innerText("#okBody");
+  ok("入れる前の確認にも、備考の書き替えが出る",
+     /上書きするのは 1件/.test(memoAsk) && /（備考：校庭 & 体育館） → 避難訓練（備考：教室で待機）/.test(memoAsk), memoAsk);
+  await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+  await p.click("#ipClose");
 
   ok("入口と下の段は、どの状態でも動かない", new Set(seen.map(x => x[1].pos)).size === 1, seen.map(x => x[0] + " " + x[1].pos));
   ok("入口の字が切れない・はみ出さない", seen.every(x => !x[1].cut.length && !x[1].over), seen.map(x => [x[0], x[1].cut, x[1].over]));

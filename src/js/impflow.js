@@ -144,6 +144,7 @@ function impFlowPaint(){
   $("ipSheetOpen").classList.toggle("go", f.step === 1 && open);
   $("ipSheetRead").hidden = f.step !== 1;
   $("ipSheetRead").classList.toggle("go", s.st === "has");
+  $("ipSheetRead").disabled = s.st === "none";      /* 読むシートがまだ無い */
   $("ipGo").hidden = f.step !== 2;
   $("ipGo").disabled = !!f.just || locked || rows.length <= impSkip.size;
   if(f.step === 2) $("ipGo").textContent = f.just ? "入れた"
@@ -182,8 +183,13 @@ function impMarkOver(rows, then){
         const d = Math.round((r.dt - monday) / 86400000);
         const cur = impBank(week(), r.to.layer, r.to.target)[ck(d, r.slot)];
         const t = cur && !isEmptyCell(cur) ? impCellText(cur) : "";
-        r.now = t;
-        r.over = !!t && t !== r.title;
+        /* **備考も見比べる。** 行事名が同じでも、備考を書いた行は今の備考を
+           書き替える（impEvWrite）。題名だけ比べると「同じ」と出てしまう */
+        const was = cur ? plain(cur.note).trim() : "";
+        const memo = !!r.note && !!was && was !== plain(escText(r.note)).trim();
+        r.now  = t + (memo ? "（備考：" + was + "）" : "");
+        r.next = r.title + (memo ? "（備考：" + r.note + "）" : "");
+        r.over = !!t && (t !== r.title || memo);
       }
     } finally { monday = keep; }
     then();
