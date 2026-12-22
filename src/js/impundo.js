@@ -270,7 +270,10 @@ function impHistPaint(){
   const box = $("ipHist");
   if(!box) return;
   setMsg(box, "取り込みの履歴を読んでいます…");
+  const f = impFlow;
   impHistory(list => {
+    if(f && impFlow === f){ f.hist = list; impFlowPaint(); }
+    const lk = isLocked();
     if(!list.length){
       box.innerHTML = "<p class='hint'>この年度の取り込みはまだありません。</p>";
       return;
@@ -284,7 +287,8 @@ function impHistPaint(){
           + (h.undone
               ? "取り消し済み（" + escText(whoName(h.undone.by) || "手元") + "・"
                 + escText(impWhen(h.undone.at)) + "）"
-              : "<button class='btn' data-imp='" + escText(h.id) + "'>取り消す</button>")
+              : "<button class='btn'" + (lk ? " disabled" : "")
+                + " data-imp='" + escText(h.id) + "'>取り消す…</button>")
           + "</td></tr>").join("")
       + "</table>";
     box.onclick = ev => {
@@ -341,6 +345,7 @@ function impUndoAsk(head){
             + (plan.left.length ? "（直されていた " + plan.left.length + "件は残した）" : "")
             + "。<b>保存</b>で全員の紙に届きます");
         if(typeof redrawCenter === "function") redrawCenter(true);
+        if(impFlow) impFlow.just = null;
         impHistPaint();
       }
     });

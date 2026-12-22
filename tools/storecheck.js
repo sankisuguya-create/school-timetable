@@ -1966,84 +1966,104 @@ console.log("\n■ たんぽぽの出す先は、1本とはかぎらない");
   put(url);
 })();
 
-console.log("\n■ 新年度の設定は、手順として出す");
+console.log("\n■ 新年度の準備は、5つの段で返す");
 (function(){
-  const y = 2026;
-  let s = ev("Store.yearSetup(" + y + ")");
-  ok("手順が順に並ぶ（①退避 → ②かたち → ③外 → ④担任）",
-     s.items[0].group.indexOf("①") === 0
-     && s.items[s.items.length - 1].group.indexOf("④") === 0,
-     s.items.map(x => x.group + "/" + x.key));
-  ok("退避は4段に開く（複製が人の手だと分かる）",
-     s.items.filter(x => x.group.indexOf("①") === 0).length === 4,
-     s.items.filter(x => x.group.indexOf("①") === 0).map(x => x.label));
-  ok("ドライブでの複製は、人が押して記録する手順",
-     (s.items.find(x => x.key === "arc.copy") || {}).hand === true);
-  ok("機械が判定できる手順は、人に押させない",
-     (s.items.find(x => x.key === "base") || {}).hand === false);
-  ok("いらない手順は並べない（担任のメール・教務必携・児童アカウント）",
-     !s.items.some(x => /担任のメール|教務必携|児童アカウント/.test(x.label)),
-     s.items.map(x => x.label));
-  ok("押す先を持つ（画面を開いて直せる）",
-     s.items.every(x => !!x.act), s.items.filter(x => !x.act));
+  const y = 2027, CL = {"1":["1-1","1-2"], "2":["2-1"]}, SP = [{code:"ongaku", subject:"ongaku", label:"", grades:[]}];
+  /* この節の書き込みを、後の節へ持ち越さない */
+  const keep = {}; for(const n in SHEETS) keep[n] = SHEETS[n].map(r => r.slice());
+  for(const n of ["クラス", "専科", "年設定", "たんぽぽ組分け", "基本時間割"]) if(SHEETS[n])
+    for(let i = SHEETS[n].length - 1; i > 0; i--) if(String(SHEETS[n][i][0]) === String(y)) SHEETS[n].splice(i, 1);
+  for(const n in SHEETS) if(n === "行事取り込み") SHEETS[n].splice(1);
+  const get = (day, rows) => ev(`Store.yearSetup(${y}, "${day}"${rows === undefined ? "" : ", " + rows})`);
+  const at = (s, k) => s.items.find(x => x.key === k) || {};
+  const tick = (k, on) => ev(`Store.tickYearSetup(${y}, "${k}", ${on}, "2027-04-06")`);
 
-  /* 判定は checkYear と同じものを見ている。**二重に書かない** */
-  const ck = ev("Store.checkYear(" + y + ")");
-  ok("基本時間割の判定は、検査と同じ結果になる",
-     (s.items.find(x => x.key === "base") || {}).level
-       === (ck.items.find(x => x.what === "基本時間割") || {}).level);
+  let s = get("2027-04-01");
+  ok("段は5つ（保管→クラス→基本時間割→行事→確かめる）",
+     s.stages.map(x => x.key).join() === "arc,form,base,events,open", s.stages);
+  ok("どの段にも、今の状態の1行がある", s.stages.every(x => !!x.state), s.stages);
+  ok("どの項目も段に入っていて、押す先を持つ",
+     s.items.every(x => x.act && s.stages.some(g => g.key === x.stage)), s.items);
+  ok("残りの数は、済み・外した以外の全部",
+     s.left === s.items.filter(x => x.level === "ng" || x.level === "wait").length && !s.done, s.left);
 
-  /* 人が押した記録は、シートに残って誰が押したかが見える */
-  s = ev('Store.tickYearSetup(' + y + ', "arc.copy", true)');
-  const cp = s.items.find(x => x.key === "arc.copy");
-  ok("押すと、済になる", cp.level === "ok", cp);
-  ok("誰がいつ押したかが残る", cp.by === EMAIL && !!cp.at, cp);
-  s = ev('Store.tickYearSetup(' + y + ', "arc.copy", false)');
-  ok("外すと、外れる（記録も消える）",
-     s.items.find(x => x.key === "arc.copy").by === "",
-     s.items.find(x => x.key === "arc.copy"));
+  /* **前の年度をまだ使っている週に、保管を勧めない。** 消すと、その週に誰も書けない */
+  ok("4/1(木) は、前年度の保管を 4/5(月) からにする",
+     at(s, "arc").level === "wait" && at(s, "arc").state === "4/5(月)から", at(s, "arc"));
+  ok("次の一手は、始められるものから選ぶ", s.next === "roster", s.next);
+  s = get("2027-04-06");
+  ok("4/6 になれば、前年度の行の数を言って残りに数える",
+     at(s, "arc").level === "ng" && at(s, "arc").rows > 0, at(s, "arc"));
+  ok("前に数えた行数を渡せば、それを使う（数え直さない）",
+     at(get("2027-04-06", 0), "arc").level === "ok", at(get("2027-04-06", 0), "arc"));
+
+  /* **保管が残っていても、ほかの段は止めない**（編成はその年度の行しか触らない） */
+  ok("保管が残っていても、クラス・専科は始められる", at(s, "roster").level === "ng", at(s, "roster"));
+  ok("クラスが決まるまで、週案シートは待つ", at(s, "plan").level === "wait", at(s, "plan"));
+  ok("この年度の行が無ければ、readRoster が own:false で返す",
+     ev(`Store.readRoster(${y})`).own === false);
+
+  /* 行があるだけでは済みにしない。**窓で「この形で決める」を押したとき**だけ */
+  ev(`Store.writeRoster(${y}, ${JSON.stringify(CL)}, ${JSON.stringify(SP)}, "2027-04-05", {})`);
+  ok("組分けなどから行ができただけでは、済みにしない", at(get("2027-04-06"), "roster").level === "ng");
+  ok("行ができたら own:true", ev(`Store.readRoster(${y})`).own === true);
+  ev(`Store.writeRoster(${y}, ${JSON.stringify(CL)}, ${JSON.stringify(SP)}, "2027-04-05", {}, true)`);
+  s = get("2027-04-06");
+  ok("この形で決めると、済み。組・専科・第1週を出す",
+     at(s, "roster").level === "ok" && at(s, "roster").state === "3組・専科1・第1週 4/5", at(s, "roster"));
+
+  /* **未設定は残りに数え、「今年は使わない」と決めたときだけ外す** */
+  ok("たんぽぽが空なら、残り", at(s, "tanpopo").level === "ng", at(s, "tanpopo"));
+  const left = s.left;
+  s = tick("skip.tanpopo", true);
+  ok("今年は使わないと決めると、外れて残りが減る",
+     at(s, "tanpopo").level === "skip" && s.left < left, [left, s.left]);
+  ok("誰がいつ決めたかが残る", at(s, "tanpopo").by === EMAIL && !!at(s, "tanpopo").at, at(s, "tanpopo"));
+  ok("出す先も聞かなくなる", !at(s, "target").key);
+  s = tick("skip.tanpopo", false);
+  ok("決め直すと、残りに戻る", at(s, "tanpopo").level === "ng" && s.left === left, s.left);
+  tick("skip.tanpopo", true);
+
+  /* 基本時間割は後でも入れられる。**先へは進めるが、残りには数えたまま** */
+  const l0 = get("2027-04-06", 0);
+  s = ev(`Store.tickYearSetup(${y}, "later.base", true, "2027-04-06", 0)`);
+  ok("後で入れると決めると、次の一手から外れる",
+     l0.next === "base" && at(s, "base").level === "later" && s.next === "events", [l0.next, s.next]);
+  ok("後で入れるものも、残りに数える（忘れない）", s.left === l0.left && !s.done, [l0.left, s.left]);
+  ok("段の1行に「後で入れる」と出る", s.stages[2].state === "後で入れる", s.stages[2]);
+  const bank = {"0|p1":{title:"国語", subject:"kokugo"}};
+  const put = o => ev(`Store.writeBaseAll(${y}, ${JSON.stringify(o)})`);
+  s = tick("skip.base", true);
+  ok("A週が空のクラスは、外せない", at(s, "base").level !== "skip" && !at(s, "base").skip, at(s, "base"));
+  tick("skip.base", false);
+  put({"1-1":{A:bank}, "1-2":{A:bank}, "2-1":{A:bank}});
+  s = get("2027-04-06");
+  ok("B週だけが空なら、空のまま使うと決められる",
+     !!at(s, "base").skip && at(tick("skip.base", true), "base").level === "skip", at(s, "base"));
+  tick("skip.base", false);
+  put({"1-1":{A:bank, B:bank}, "1-2":{A:bank, B:bank}, "2-1":{A:bank, B:bank}});
+  ok("後で入れると決めてあっても、入れば済み", at(get("2027-04-06"), "base").level === "ok");
+
+  s = get("2027-04-06");
+  ok("行事表がまだなら、A週・B週の確かめは待つ",
+     at(s, "events").level === "ng" && at(s, "variant").level === "wait", at(s, "variant"));
+  s = tick("skip.events", true);
+  ok("行事表を使わないと決めれば、A週・B週を人が確かめる",
+     at(s, "events").level === "skip" && at(s, "variant").level === "ng"
+     && /の週は[AB]週/.test(at(s, "variant").state) && !!at(s, "variant").skip, at(s, "variant"));
+  s = tick("skip.variant", true);
+  ok("週案シートが無ければ残り", at(s, "plan").level === "ng" && s.next === "arc", [at(s, "plan"), s.next]);
+  for(const n of ["1年", "2年"]) ev(`Sheets.ensurePlan("週案 ${n}")`);
+  for(const n of ["1-1", "1-2", "2-1", "全校"]) ev(`Sheets.ensurePlan("週案 ${n}")`);
+  s = get("2027-04-06", 0);
+  ok("全部が済み・外したになった時だけ done", s.done === true && s.left === 0 && s.next === "",
+     s.items.filter(x => x.level !== "ok"));
+
   let why = "";
-  try{ ev('Store.tickYearSetup(' + y + ', "base", true)'); }
-  catch(e){ why = String(e && e.message); }
-  ok("機械が判定する手順は、人が押して済にできない", why.indexOf("記録できない") >= 0, why);
-
-  ok("未了が1件でもあれば done は立たない",
-     ev("Store.yearSetup(" + y + ")").done === (ev("Store.yearSetup(" + y + ")").ng === 0));
-
-  /* **新任教諭でも、回復不能なミスをせずに済むこと。**
-     年度初めにこれをやるのは、たいてい今年その学校へ来た人。
-     「何を」だけ出して「なぜ・戻せるか」を出さないと、押してよいのか
-     分からないまま止まるか、分からないまま押す。 */
-  s = ev("Store.yearSetup(" + y + ")");
-  ok("どの手順にも、なぜ要るかが書いてある",
-     s.items.every(x => x.why && x.why.length > 10),
-     s.items.filter(x => !x.why).map(x => x.key));
-  ok("どの手順にも、元に戻せるかが書いてある",
-     s.items.every(x => x.undo && x.undo.length > 5),
-     s.items.filter(x => !x.undo).map(x => x.key));
-  ok("かかる目安が入っている", s.items.every(x => x.mins > 0),
-     s.items.filter(x => !x.mins).map(x => x.key));
-  /* 戻せないのは1つだけ。**そこだけを名指しする** */
-  const noundo = s.items.filter(x => x.undo.indexOf("元に戻せません") >= 0);
-  ok("元に戻せない手順は、前の年度の行を消す1つだけ",
-     noundo.length === 1 && noundo[0].key === "arc.purge",
-     noundo.map(x => x.key));
-  ok("戻せない手順には、消えるものと残るものが書いてある",
-     noundo[0].undo.indexOf("複製にはそのまま残っています") >= 0, noundo[0].undo);
-
-  /* **順番を飛ばせないようにする。** ①が済む前に②へ行くと、
-     消す前の年度の上に新しい編成を重ねることになる */
-  ok("次の一手を1つだけ返す（迷わせない）", typeof s.next === "string", s.next);
-  ok("次の一手は、上から見て最初の「まだ」",
-     s.next === (s.items.filter(x => x.level === "ng")[0] || {}).key, s.next);
-  const g1 = s.items.filter(x => x.group.indexOf("①") === 0);
-  if(g1.some(x => x.level === "ng")){
-    ok("①に「まだ」が残っていれば、②以降は順番でないと言う",
-       s.items.filter(x => x.group.indexOf("②") === 0).every(x => x.wait === g1[0].group),
-       s.items.filter(x => x.group.indexOf("②") === 0).map(x => x.wait));
-    ok("いま順番の段には、順番でないとは言わない",
-       g1.every(x => x.wait === ""), g1.map(x => x.wait));
-  }
+  try{ tick("base", true); }catch(e){ why = String(e && e.message); }
+  ok("機械が見て分かるものは、人が押して済みにできない", why.indexOf("記録できない") >= 0, why);
+  for(const n in SHEETS) if(!(n in keep)) delete SHEETS[n];
+  for(const n in keep){ SHEETS[n].length = 0; for(const r of keep[n]) SHEETS[n].push(r); }
 })();
 
 console.log("\n■ たんぽぽへの提出は、担任が立てる印");
@@ -2204,6 +2224,7 @@ console.log("\n■ A週B週が、年間行事と合っているかを見る");
   s = ev("Store.yearSetup(2026)");
   const v = s.items.find(x => x.key === "variant");
   ok("1週ずれていれば名指しする", v.level === "ng", v);
+  ok("ずれているものは、「これで合っている」で外せない", !v.skip, v);
   ok("どの日で食い違うかを言う", v.detail.indexOf("2026-09-") >= 0, v.detail);
   ev('Store.writeVariantOrigin("2026-09-07")');
 })();

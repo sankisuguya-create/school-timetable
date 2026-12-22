@@ -150,7 +150,7 @@
            「同じ週を横に並べる」面なので、末尾に置く。時数をコピーは
            「面を切り替える」操作ではないので、いちばん下に離す。 -->
       <hr>
-      <h3>週案を出す</h3>
+      <h3>週案を出す<span class="outwhen" id="outWhen" hidden>週案を開くと押せる</span></h3>
       <button class="nav" data-act="outweek" data-center="week" data-help="print" data-plan-output>
         <svg width="17" height="17"><use href="#i-print"/></svg><span>教務必携用（B5）</span></button>
       <!-- 週案を出す口。**それぞれの項目のすぐ下、1行に短く並べる。**
@@ -198,11 +198,11 @@
         <svg width="17" height="17"><use href="#i-users"/></svg>
         <span>専科の月予定を組む</span></button>
 
-      <!-- 新年度の設定が未了のあいだだけ出る。**ふだんは管理・システムの中だけ。**
+      <!-- 新年度の準備が未了のあいだだけ出る。**ふだんは管理・システムの中だけ。**
            4/1 から、全部が済むまで出し続ける（消えると忘れる） -->
       <button class="nav ny" data-act="newyear" id="navNewYear" data-help="newyear" hidden>
         <svg width="17" height="17"><use href="#i-gear"/></svg>
-        <span>新年度設定<b>未了</b></span></button>
+        <span>新年度の準備<b>未了</b></span></button>
 
       <hr>
       <button class="nav" id="guideOpen">使い方</button>
@@ -747,9 +747,9 @@
     <button class="settingcard" id="setTanpopo"><b>たんぽぽ組分け</b><span>交流級と人数を組へ分ける</span></button>
     <button class="settingcard" id="setSub"><b>教科の表し方</b><span>紙の字・時数の1文字・たんぽぽの字</span></button>
     <button class="settingcard" id="setPaper"><b>印刷と文字</b><span id="setPaperNow">用紙・文字の大きさ</span></button>
-    <button class="settingcard" id="setImpTally"><b>時数表から取り込む</b><span>雛形を出して、貼り戻す</span></button>
+    <button class="settingcard" id="setImpTally"><b>時数表から取り込む</b><span id="setImpTallyNow">雛形を出して、貼り戻す</span></button>
     <button class="settingcard" id="setImpEv"><b>年間行事からコマを作る</b><span>連携シートに貼って、全校・学年へ</span></button>
-    <button class="settingcard" id="setNewYear"><b>新年度の準備</b><span>4月1日から、上から順に確認</span></button>
+    <button class="settingcard" id="setNewYear"><b>新年度の準備</b><span>3月から、次の年度を5つの段で</span></button>
   </div>
 </div></dialog>
 
@@ -797,6 +797,7 @@
   <p>本番では<b>「クラス」シート</b>が正本（1行1クラス：年度・学年・クラス）。ここはその写しで、<b>コードには書かない</b>。<br>
      編成は<b>年度ごとに持つ</b>。新しい年度は前の年度から引き継いで始まり、直しても前の年度は変わらない。</p>
   <div class="row"><span></span><button class="btn" id="rsPrev">前年度から写す</button></div>
+  <p class="hint" id="rsFrom" hidden></p>
   <div id="rsRows"></div>
   <div class="row"><span>学年を足す</span>
     <input type="text" id="rsNewG" placeholder="7 や 特支" style="width:9em">
@@ -847,19 +848,24 @@
     <input type="range" id="vz" min="30" max="160" step="5"><span id="vzV"></span>%</div>
 </div></dialog>
 
-<dialog id="tallyDlg"><div class="dlg">
+<dialog id="tallyDlg"><div class="dlg wide">
   <h2>時数集計表へコピー</h2>
-  <p>週ごとのシートに、<b>1回で貼れる1つの矩形</b>にしてある。空のセルも含めてあるので、貼った先の形がそのまま揃う。<br>
-     教科は1文字。<b>時数に数えない教科（行事・給食・クラブ）は空にしてある</b>——書くと Excel 側の集計が増える。</p>
-  <div class="row"><span>貼る先</span><input type="text" id="tyAnchor" size="6">
-    <span style="color:var(--tx-sub);font-size:12px">この左上のセルを選んでから貼る</span></div>
-  <div class="row"><span>クラスの順</span><input type="text" id="tyCls" style="flex:1;min-width:16em">
-    <span style="color:var(--tx-sub);font-size:12px">上から順に</span></div>
-  <div class="row"><span>1日ぶんの行数</span><input type="number" id="tyBlock" min="1" max="30" style="width:5em">
-    <span style="color:var(--tx-sub);font-size:12px">次の曜日が始まるまでの行数</span></div>
-  <div class="row" id="tyCols"></div>
+  <!-- **曜日ごとに分けて貼る。** 集計表は曜日の間にメモの欄（結合セル）があり、
+       5日ぶんを1枚で貼ると「結合したセルには行えません」と断られる -->
+  <p id="tyWhere"></p>
+  <div class="ipsteps ny5" id="tyDays"></div>
   <pre class="mono" id="tyPrev"></pre>
-  <div class="end"><button class="btn go" id="tyCopy">クリップボードにコピー</button></div>
+  <details id="tySet"><summary>貼る位置の設定</summary>
+    <div class="row"><span>月曜の貼る先</span><input type="text" id="tyAnchor" size="6">
+      <span style="color:var(--tx-sub);font-size:12px">月曜の1組目の「朝」のセル</span></div>
+    <div class="row"><span>クラスの順</span><input type="text" id="tyCls" style="flex:1;min-width:16em">
+      <span style="color:var(--tx-sub);font-size:12px">上から順に</span></div>
+    <div class="row"><span>1日ぶんの行数</span><input type="number" id="tyBlock" min="1" max="30" style="width:5em">
+      <span style="color:var(--tx-sub);font-size:12px">次の曜日が始まるまでの行数</span></div>
+    <div class="row" id="tyCols"></div>
+  </details>
+  <div class="end"><span class="hint" id="tyStat" role="status"></span>
+    <button class="btn go" id="tyCopy"></button></div>
 </div></dialog>
 
 <!-- たんぽぽへ出す前の確認。**既定は「出さない」。**
@@ -882,8 +888,6 @@
     <button class="btn danger" id="tpYes">出す</button></div>
 </div></dialog>
 
-<!-- 新年度の設定。**手順として出す。** 検査は「足りないもの」を名指しするだけで
-     順序を持たない。年度初めにやることは順序が要る -->
 <!-- 左の並びの「？」から開く。**1つの窓で全部まかなう。**
      項目ごとに窓を作ると、書き方が項目ごとにばらつく -->
 <!-- 出す先を一覧から外す確認。**ブラウザの confirm を使わない。**
@@ -932,16 +936,26 @@
   <div id="helpBody"></div>
 </div></dialog>
 
-<dialog id="nyDlg"><div class="dlg wide">
-  <h2>新しい年度の準備 <span id="nyYear" style="font-size:13px;color:var(--tx-sub)"></span></h2>
-  <p><b>上から順に、1つずつやれば終わります。</b>初めての人でも大丈夫なように作ってあります。<br>
-     できたかどうかは、ほとんど<b>この画面が自分で見て判定します</b>（あなたが押す必要はありません）。
-     画面から確かめようのない2つだけ、やり終えたら押してください。</p>
-  <p class="hint"><b>元に戻せない操作は、全部で1つだけです。</b>
-     その1つには ⚠ が付いていて、押す前に必ず突き合わせが入ります。
-     ⚠ の付いていない操作は、間違えてもやり直せます。</p>
-  <div id="nyStat" class="hint"></div>
-  <div id="nyOut"></div>
+<!-- 新年度の準備。**5つの段の入口を初めから並べ、今の状態を1行で出す**（js/newyear.js）。
+     窓の幅と高さは固定する。段を移っても、入口と「次へ」の位置は動かない -->
+<dialog id="nyDlg"><div class="dlg evflow nyflow">
+  <div class="nyhead"><h2>新年度の準備</h2>
+    <select id="nyYear" aria-label="準備する年度"></select>
+    <span id="nyStat" role="status"></span></div>
+  <div class="ipsteps ny5" id="nySteps"></div>
+  <div class="ipwork" id="nyOut"></div>
+  <div class="end"><button class="btn" id="nyNext" hidden></button></div>
+</div></dialog>
+
+<!-- たんぽぽ時間割の出す先（既定の1本）。新年度の準備から開く -->
+<dialog id="tgDlg"><div class="dlg">
+  <h2>たんぽぽ時間割の出す先</h2>
+  <p id="tgNow"></p>
+  <div class="row"><span>ファイルのURL</span>
+    <input type="url" id="tgUrl" placeholder="https://docs.google.com/spreadsheets/d/…"
+           style="flex:1;min-width:18em"></div>
+  <div id="tgWhy" class="tpwarn"></div>
+  <div class="end"><button class="btn go" id="tgSave">確かめて決める</button></div>
 </div></dialog>
 
 <!-- A週の起点の月曜。**設定シートのこの1行だけを画面から直す。**
@@ -979,19 +993,25 @@
 <!-- 表からコマを取り込む（時数表・年間行事計画表）。**窓は1つ。**
      運び方（雛形 → 貼る → 微修正 → 取り込む）が同じなので、
      2つ作ると片方だけ直した版が出る。中身の違いは js/impplan.js が持つ -->
-<dialog id="impPlanDlg"><div class="dlg wide">
-  <h2 id="ipTtl">表から取り込む</h2>
+<dialog id="impPlanDlg"><div class="dlg wide" id="ipBox">
+  <h2><span id="ipTtl">表から取り込む</span><span id="ipHelp" data-help="impev" hidden></span></h2>
   <p id="ipLead"></p>
+  <!-- 行事計画の段階の入口。**3つとも初めから並べ、今の状態を1行で出す**（js/impflow.js） -->
+  <div class="ipsteps" id="ipSteps" role="group" aria-label="手順" hidden>
+    <button class="ipstep" id="ipStep1"><b>1 シートに貼る</b><span id="ipStep1St"></span></button>
+    <button class="ipstep" id="ipStep2"><b>2 確かめて入れる</b><span id="ipStep2St"></span></button>
+    <button class="ipstep" id="ipStep3"><b>3 入れた後・取り消す</b><span id="ipStep3St"></span></button>
+  </div>
+  <div class="ipwork">
   <div class="row" id="ipTplRow">
     <button class="btn" id="ipTpl">雛形を出す（コピー）</button>
     <span class="hint">今の中身が入った形で出ます。
       <b>変えるところだけ</b>直してください。</span></div>
   <!-- 行事計画を貼る連携シート。**サイトが作って紐づける。** -->
-  <div class="row" id="ipSheetRow" hidden>
+  <div id="ipSheetRow" hidden>
+    <p class="ipone">行事計画の表を、シート「貼り付け」の左上（A1）へそのまま貼る。</p>
     <button class="btn" id="ipSheetOpen">連携シートを開く</button>
-    <button class="btn" id="ipSheetRead">連携シートから読む</button>
-    <span class="hint">行事計画を貼るシートをこのサイトが作って紐づけます。
-      そこへ表をコピー・貼り付けてから、「連携シートから読む」を押してください。</span></div>
+    <p class="hint">入るのは「3h」「34h」「AM」「特4h」「◯◯下校」のように、校時が分かる予定だけ。</p></div>
   <!-- 時数表はマス目の表。**貼る先をそのまま見せる**ので、
        スプレッドシートを開かずに済む。塊ごと貼れる（左上のマスを選んで Ctrl+V） -->
   <div id="ipTableWrap" hidden>
@@ -1002,17 +1022,20 @@
       <span class="hint">時数表で、日付が縦につながっている行の数
         （学年の表で違います。ずれて読めたら直してください）</span></div>
     <div id="ipTable" class="iptblwrap"></div></div>
-  <div class="row"><button class="btn" id="ipRead">読む</button>
+  <div class="row" id="ipReadRow"><button class="btn" id="ipRead">読む</button>
     <span class="hint" id="ipStat"></span></div>
+  <p class="hint" id="ipLock" hidden>この画面はロック中。窓を閉じてロックを外すと、入れる・取り消すができる。</p>
   <div id="ipWarn" class="tpwarn"></div>
   <div id="ipGrid" class="tpwrap"></div>
   <!-- 取り込みの履歴。**1回の取り込みを1回で戻す**（js/impundo.js）。行事計画だけの口 -->
   <div id="ipHistWrap" hidden>
+    <p class="ipone" id="ipJust" hidden></p>
     <h3>取り込みの履歴（この年度）</h3>
-    <p class="hint">「取り消す」を押すと、入れる前に戻すコマを先に全部見せます。
-      入れたあとで手で直されたコマは戻しません。</p>
     <div id="ipHist"></div></div>
-  <div class="end"><button class="btn" data-close="impPlanDlg">やめる</button>
+  </div>
+  <!-- 次の一手は、どの段でも右下の同じ場所 -->
+  <div class="end"><button class="btn" id="ipClose" data-close="impPlanDlg">やめる</button>
+    <button class="btn" id="ipSheetRead" hidden>読んで確かめる</button>
     <button class="btn go" id="ipGo" disabled>入れる</button></div>
 </div></dialog>
 
@@ -1023,9 +1046,8 @@
   <table class="sys" id="sysTbl"></table>
   <p class="hint" id="sysLine"></p>
   <hr>
-  <h3 style="margin:12px 0 4px;font-size:14px">新年度の設定</h3>
-  <p>年度初めにやることを、順に並べたもの。<b>未了の間は左メニューにも出ます。</b></p>
-  <div class="row"><button class="btn" id="nyOpen">新年度の設定を開く</button>
+  <h3 style="margin:12px 0 4px;font-size:14px">新年度の準備</h3>
+  <div class="row"><button class="btn" id="nyOpen">新年度の準備を開く</button>
     <span class="hint" id="nyHint"></span></div>
   <hr>
   <h3 style="margin:12px 0 4px;font-size:14px">新年度の検査</h3>
@@ -1035,10 +1057,16 @@
     <span class="hint" id="ckStat"></span></div>
   <div id="ckOut"></div>
   <hr>
-  <h3 style="margin:12px 0 4px;font-size:14px">過去年度の保管</h3>
-  <p>年度末に1回。<b>本体のURLは変わりません。</b>新年度も、教員は今までと同じURLを開きます。<br>
-     複製した写しが保管庫になり、本体からはその年度の行だけが消えます。
-     基本時間割・クラス・専科は残るので「前年度から写す」はそのまま使えます。</p>
+  <h3 style="margin:12px 0 4px;font-size:14px">前年度の保管</h3>
+  <div class="row"><button class="btn" id="arcOpen">前年度の保管を開く</button></div>
+</div></dialog>
+
+<!-- 前年度の保管。**数える → 複製 → 照合 → 消す。** 前が済むまで次は出さない。
+     管理・システムと、新年度の準備の両方から開く -->
+<dialog id="arcDlg"><div class="dlg">
+  <h2>前年度の週案を保管する</h2>
+  <p>複製したファイルが保管庫になり、このサイトからはその年度の週案だけが消えます。
+     <b>サイトのURLは変わりません。</b>基本時間割・クラス・専科は残ります。</p>
   <div class="row"><span>保管する年度</span>
     <input type="number" id="arYear" style="width:7em" step="1">
     <button class="btn" id="arCount">① 数える</button>
@@ -1046,27 +1074,32 @@
   <div id="arOut"></div>
 
   <div id="arStep2" hidden>
-    <h4 style="margin:14px 0 4px;font-size:13px">② 複製する（ドライブでの手作業）</h4>
-    <ol class="steps">
-      <li>ドライブで <b id="arFile"></b> を右クリック →「<b>コピーを作成</b>」</li>
-      <li>名前を <b id="arName"></b> にする</li>
-      <li>共有を<b>管理者だけ</b>にする（教員には配らない）</li>
-      <li>コピーの Apps Script は<b>デプロイしない</b>（デプロイは複製されないので、放って置けば動きません）</li>
-      <li>コピーのURLを下に貼る</li>
-    </ol>
+    <h4 style="margin:14px 0 4px;font-size:13px">② 複製する</h4>
+    <div id="arCopyDo">
+      <ol class="steps">
+        <li><a class="btn" id="arCopy" target="_blank" rel="noopener noreferrer">複製の画面を開く</a>
+          「コピーを作成」を押す（元は <b id="arFile"></b>）</li>
+        <li>できたファイルの名前を <b id="arName"></b> にする</li>
+        <li id="arOwnerRow">右上の「共有」で <b id="arOwner"></b> を「閲覧者」に足す（照合に要る）</li>
+        <li>できたファイルのURLを下に貼る</li>
+      </ol>
+    </div>
+    <p id="arCopyAsk">複製は、元のファイルを開ける人だけができます。
+      <b id="arKeepers"></b> に「週案の前年度のコピーを作って、URLを教えて」と頼み、
+      もらったURLを下に貼ると、続きは誰でもできます。</p>
     <div class="row"><span>保管先のURL</span>
       <input type="text" id="arUrl" style="flex:1;min-width:18em"
-             placeholder="https://docs.google.com/spreadsheets/d/… （そのまま貼ってよい）">
+             placeholder="https://docs.google.com/spreadsheets/d/…">
       <button class="btn" id="arVerify">③ 照合する</button></div>
     <div id="arWhy" class="tpwarn"></div>
   </div>
 
   <div id="arStep4" hidden>
     <h4 style="margin:14px 0 4px;font-size:13px">④ 本体から消す</h4>
-    <p><b>消すのは、その年度の週案の行だけ。</b>シートも見出しも残ります。
-       押した直後にもう一度照合し、その間に増えた行があれば1行も消しません。</p>
+    <p><b>⚠ 元に戻せません。</b>消えるのは、その年度の週案の行だけです。
+       照合のあとに増えた行があれば、1行も消しません。</p>
     <div class="row"><span>年度を打ち込む</span>
-      <input type="text" id="arTyped" style="width:7em" placeholder="2026">
+      <input type="text" id="arTyped" style="width:7em">
       <button class="btn danger" id="arGo" disabled>本体から消す</button></div>
   </div>
 </div></dialog>
@@ -1220,6 +1253,7 @@
 /* @include js/impplan.js */
 /* @include js/imptally.js */
 /* @include js/impevent.js */
+/* @include js/impflow.js */
 /* @include js/impundo.js */
 /* @include js/compose.js */
 /* @include js/writecell.js */
@@ -1233,6 +1267,7 @@
 /* @include js/dialogs.js */
 /* @include js/basedlg.js */
 /* @include js/admindlg.js */
+/* @include js/newyear.js */
 /* @include js/renraku.js */
 /* @include js/main.js */
 </script>

@@ -234,10 +234,11 @@ function refreshWeek(){
      週を繰ったのに、見ている面だけ前の週のまま、にしない */
   redrawCenter(true);
 }
-function goWeek(n){
+const goWeek = n => gotoMonday(addDays(monday, n));
+function gotoMonday(to){
   saveNow();                      /* 週を出る前に、この端末の控えを書き切る */
   Backend.flush();                /* 週を出る前に、書いたぶんを送る */
-  monday = addDays(monday, n);
+  monday = to;
   const fresh = !db.years[String(fy())];
   clearSelection();
   /* **待たせない。** 手元の控えで先に描いて、シートが届いたら描き直す */
@@ -247,6 +248,8 @@ function goWeek(n){
   };
   loadAndDraw(draw, "週を開いています", () => Backend.prefetchNeighbors());  /* 前後の週を先に読む */
 }
+/* 窓の後ろに見えている面を、読み直した中身で描き直す */
+function refreshBehind(){ if(view.kind === "gate") drawGate(); else refreshWeek(); }
 
 /* ── 入力ロック ──────────────────────────────
    **押すまで、この画面からは直せない。**
@@ -579,6 +582,7 @@ function wire(){
   for(const b of document.querySelectorAll("[data-act]"))
     b.addEventListener("click", () => {
       const a = b.dataset.act;
+      if(b.getAttribute("aria-disabled") === "true") return;   /* → gate.js paintHeader */
       if(a === "gate")    return showGate();
       if(a === "open")    return lastTarget ? openView(lastTarget) : showGate();
       if(a === "base")    return openBaseDlg();
@@ -655,15 +659,15 @@ function wire(){
     baseVar = "B"; drawBaseGrid();
     toast(escText(c) + " のA週をB週へ写した。違うところだけ直す");
   });
-  on("basePrev","click", () => {
-    const c = $("baseCls").value, prev = db.years[String(fy() - 1)];
+  on("basePrev","click", () => Backend.ensurePrevYear(prev => {
+    const c = $("baseCls").value;
     /* 前年度に途中から改めた版があれば、**いちばん後の版**（年度末の時間割）を写す */
     const pv = prev && ((prev.baseFrom || {})[c] || []).slice(-1)[0] || (prev && prev.base[c]);
     if(!pv) return toast("前年度に " + escText(c) + " の基本時間割が無い");
     baseEdit(c, t => { t.A = clone(pv.A || {}); t.B = clone(pv.B || {}); });
     drawBaseGrid();
     toast("前年度の " + escText(c) + " を写した");
-  });
+  }));
   /* 窓を閉じたら紙を組み直す。**ボタンではなく窓の close に付ける。**
      ✕ で閉じても、Esc で閉じても、同じことが起きないと直したものが紙に出ない */
   on("baseDlg","close", () => { if(view.kind !== "gate") buildSheet(); });
@@ -800,9 +804,16 @@ function wire(){
   /* **案を入れずに閉じても、希望は残す。** 希望はその人の持ちもので、
      案とは別のもの（触っていなければ1コマも書かない） */
   on("spmDlg","close", () => { if(spmSaveWish()) toast("<b>専科の希望を端末内の控えデータに置いた。</b>保存を押す"); });
-  /* 新年度の設定。**ふだんは管理・システムの中だけ。**
-     未了のあいだだけ、左メニューにも出る（結線は admindlg.js） */
+  /* 新年度の準備。未了のあいだだけ、左メニューにも出る（→ newyear.js） */
   on("nyOpen","click", () => { $("adminDlg").close(); openNewYearDlg(); });
+  on("arcOpen","click", () => { $("adminDlg").close(); openArcDlg(); });
+  on("nyYear","change", e => nyPickYear(+e.target.value));
+  on("nyNext","click", nyGoNext);
+  on("nyDlg","close", nyClosed);
+  on("tgSave","click", saveTgDlg);
+  /* **どの窓も準備の画面の上に開く。** 閉じたら、その場で状態を見直す */
+  for(const id of ["rosterDlg","tpGrpDlg","tgDlg","baseDlg","evDlg","abDlg","arcDlg"])
+    on(id,"close", nySaved);
   on("rsAb","click", openAbDlg);
   on("abSave","click", saveAb);
   on("evRead","click", evRead);
@@ -974,6 +985,11 @@ function wire(){
   on("ipSheetRead", "click", impSheetRead);
   on("ipRead", "click", impPlanRead);
   on("ipGo",   "click", impPlanGo);
+  /* 行事計画の段階の入口。**連携シートのタブ・窓から戻ったら、貼ったかを見直す** */
+  for(const i of [1, 2, 3]) on("ipStep" + i, "click", () => impFlowGo(i));
+  /* close は遅れて届く。閉じてすぐ開き直していたら、新しいほうを消さない */
+  on("impPlanDlg", "close", () => { if(!$("impPlanDlg").open) impFlowEnd(); });
+  addEventListener("focus", impFlowBack);
 
   /* 固定時間割の取り込み */
   for(const b of $("impSrc").querySelectorAll("button"))
@@ -1027,19 +1043,20 @@ function wire(){
     rsDraft.week1 = v;
     rsDirty = true; paintRsSave();
   });
-  on("rsPrev","click", () => {
-    const prev = db.years[String(fy() - 1)];
-    if(!prev) return toast("前年度のデータがまだ無い");
+  on("rsPrev","click", () => Backend.ensurePrevYear(prev => {
+    if(!prev) return toast((fy() - 1) + "年度の編成は、シートにも残っていない");
     if(!rsDraft) return;
     rsDraft.classes  = clone(prev.classes);
     rsDraft.specials = clone(prev.specials);
     rsDirty = true; drawRoster();
-    toast("前年度の編成を下書きに写した。「保存して閉じる」で入る");
-  });
+    toast("前年度の編成を下書きに写した。「" + $("rsSave").textContent + "」で入る");
+  }));
   /* 「保存して閉じる」─ 下書きを本体へ入れてシートへ送ってから閉じる。
      直すところが無ければそのまま閉じる。 */
   on("rsSave","click", () => {
-    if(rsDirty){
+    /* **決めていない年度は、直していなくても入れる。** 前年と同じ形の年に、
+       押したのに何も入らず、いつまでも「まだ」のままになっていた */
+    if(rsDirty || rsAsk){
       applyRosterDraft_(rsDraft);
       rsDirty = false;
       toast("編成を保存した");
@@ -1048,15 +1065,11 @@ function wire(){
   });
 
   /* 時数 */
-  on("tyAnchor","change", e => { db.settings.tally.anchor = e.target.value.trim(); markMine("時数_貼る先"); save(); });
+  on("tyAnchor","change", e => { db.settings.tally.anchor = e.target.value.trim(); markMine("時数_貼る先"); save(); drawTallyDays(); });
   on("tyCls","change", e => { db.settings.tally.classes = e.target.value; markMine("時数_クラスの順"); save(); drawTallyPreview(); });
   on("tyBlock","input", e => { db.settings.tally.block = +e.target.value || 10; markMine("時数_1日の行数"); save(); drawTallyPreview(); });
-  on("tyCopy","click", () => {
-    const n = weekNo();
-    copyText(tallyTsv(), "コピーした。時数集計表の第" + (n || "?") + "週シートで <b>"
-      + escText(db.settings.tally.anchor) + "</b> を選んで貼る");
-    $("tallyDlg").close();
-  });
+  /* いつも同じ場所。押すたびに次の曜日へ進み、済んだら閉じる */
+  on("tyCopy","click", () => tyNext < 0 ? $("tallyDlg").close() : tallyCopyDay(tyNext));
 
   /* パネル */
   on("pAddLink","click", addLinkToSelection);
@@ -1185,7 +1198,7 @@ function start(){
        捨てた週はシートに残っているので、開けば読み直される。 */
     if(pruneWeeks(KEEP_WEEKS)) saveNow();
     if(view.kind === "gate") drawGate();
-    /* 新年度の設定が未了なら、左メニューに出す。**4/1 から、済むまで。**
+    /* 新年度の準備が未了なら、左メニューに出す。**4/1 から、済むまで。**
        立ち上がりの1回だけみに行く（週を繰るたびにみに行かない） */
     if(!Backend.isGas() || Backend.info().isAdmin) pollNewYear();
   });
@@ -1199,8 +1212,10 @@ function start(){
 function seedBase(){
   const res = fixedBuiltin(), B = Y().base;
   for(const cls of res.order)
-    if(allClasses().indexOf(cls) >= 0)
+    if(allClasses().indexOf(cls) >= 0){
       B[cls] = {A:clone(res.classes[cls].A), B:clone(res.classes[cls].B)};
+      baseMorning(B[cls].A); baseMorning(B[cls].B);
+    }
 }
 
 start();

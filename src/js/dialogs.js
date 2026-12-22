@@ -48,14 +48,27 @@ function okAnswer(yes){
    閉じるとき直しが残っていれば「入れる／捨てる」を聞く。 */
 let rsDraft = null;     /* 下書き。null のときは窓を開いていない */
 let rsDirty = false;    /* 下書きに未反映の直しがある */
+let rsAsk = false;      /* まだ決めていない年度。**直していなくても、押したら入れる** */
 let rsCloseWired = false;
 
+/* **まだ決めていない年度は、前の年度の形から始める。** この端末で前の年度を
+   開いたことが無くても、シートから読んでくる */
 function openRosterDlg(){
-  const Yr = Y();
-  rsDraft = {classes: clone(Yr.classes || {}),
-             specials: clone(Yr.specials || []),
-             week1: Yr.week1 || ""};
+  if(Y().rosterOwn === false) return Backend.ensurePrevYear(prev =>
+    /* 前の年度も決めていなければ、写す意味が無い（同じ既定の形が出るだけ） */
+    openRoster_(prev && prev.rosterOwn !== false ? prev : null));
+  openRoster_(null);
+}
+function openRoster_(prev){
+  const Yr = Y(), src = prev || Yr;
+  rsDraft = {classes: clone(src.classes || {}),
+             specials: clone(src.specials || []),
+             week1: prev ? firstMonday(fy()) : Yr.week1 || ""};
   rsDirty = false;
+  rsAsk = Yr.rosterOwn === false || $("nyDlg").open;
+  $("rsFrom").hidden = !prev;
+  $("rsFrom").textContent = (fy() - 1) + "年度と同じ形が入っている。違う所だけ直す。";
+  $("rsSave").textContent = rsAsk ? "この形で決める" : "保存して閉じる";
   if(!rsCloseWired){
     rsCloseWired = true;
     /* 閉じ方が何であれ（✕・Esc・外側）ここへ来る。
@@ -81,14 +94,14 @@ function applyRosterDraft_(d){
   Yr.classes  = clone(d.classes);
   Yr.specials = clone(d.specials);
   if(d.week1) Yr.week1 = d.week1;
-  save(); Backend.saveRoster();
+  save(); Backend.saveRoster(true);
   afterRosterChange();
 }
 /* 「まだ入れていません」を出す。未反映のときだけ保存を強調する */
 function paintRsSave(){
   if(!$("rsSave")) return;
   $("rsStat").textContent = rsDirty ? "まだ入れていません" : "";
-  $("rsSave").classList.toggle("go", rsDirty);
+  $("rsSave").classList.toggle("go", rsDirty || rsAsk);
 }
 /* ── 教科の表し方 ────────────────────────────
    **紙の字・時数の1文字・たんぽぽの字を、1つの表で直す。**
@@ -436,7 +449,10 @@ function applyPaper(){
 }
 
 /* ── 時数集計表へのコピー ───────────────────────
-   週ごとのシートに1回で貼れる矩形にする。空のセルも含める。
+   **曜日ごとに、クラスの行だけの矩形にする**（空のセルも含める）。
+   実物の集計表は、曜日ごとの塊が「クラスの行＋メモの欄」で、メモの欄は
+   6行ぶんが結合してある。5日ぶんを1枚にすると結合にかかり、Excel が
+   「この操作は結合したセルには行えません」と断る。通ったとしてもメモが消える。
    数えない教科は空欄にする（書くと Excel 側の出現数の集計が増える）。 */
 
 const tallyClasses = () =>
@@ -466,7 +482,56 @@ function tallyGrid(){
   }
   return rows;
 }
-const tallyTsv = () => tallyGrid().map(r => r.join("\t")).join("\n");
+/* 1日ぶん。**クラスの行だけ**（その下のメモの欄には触らない） */
+const tallyBlock = () => Math.max(1, +db.settings.tally.block || 10);
+function tallyDayGrid(d){
+  const b = tallyBlock();
+  return tallyGrid().slice(d * b, d * b + Math.min(b, tallyClasses().length));
+}
+const tallyDayTsv = d => tallyDayGrid(d).map(r => r.join("\t")).join("\n");
+/* その曜日を貼るセル。月曜が C2 で1日10行なら、火曜は C12 */
+function tallyDayCell(d){
+  const m = String(db.settings.tally.anchor || "").normalize("NFKC").trim().toUpperCase()
+    .match(/^([A-Z]+)(\d+)$/);
+  return m ? m[1] + (+m[2] + d * tallyBlock()) : "";
+}
+
+let tyDone = new Set();        /* この窓を開いてからコピーした曜日 */
+/* 次にコピーする曜日。**最後にコピーした曜日の次**（全部済んだら -1） */
+let tyNext = 0;
+function tallyCopyDay(d){
+  copyText(tallyDayTsv(d));      /* 済んだことと貼る先は、窓の下の1行に残す（消える知らせにしない） */
+  tyDone.add(d);
+  tyNext = -1;
+  for(let i = 1; i <= WEEKDAYS; i++){
+    const x = (d + i) % WEEKDAYS;
+    if(!tyDone.has(x)){ tyNext = x; break; }
+  }
+  $("tyStat").textContent = DOW[d] + "曜をコピーした。" + tallyDayCell(d) + " に貼る";
+  drawTallyDays();
+}
+function drawTallyDays(){
+  const n = weekNo(), any = tallyClasses().length > 0;
+  $("tyWhere").innerHTML = "Excel で<b>「" + (n || "?") + "」のシート</b>を開き、1日ずつコピーして貼る。"
+    + "教科の字の右の欄は、貼ると空になる。";
+  const box = $("tyDays");
+  if(!box.children.length) for(let d = 0; d < WEEKDAYS; d++){
+    const b = el("button", "ipstep", "");
+    b.type = "button";
+    b.innerHTML = "<b></b><span></span>";
+    b.onclick = () => tallyCopyDay(d);
+    box.appendChild(b);
+  }
+  [...box.children].forEach((b, d) => {
+    b.disabled = !any;
+    b.firstChild.textContent = DOW[d] + " → " + (tallyDayCell(d) || "?");
+    b.lastChild.textContent = tyDone.has(d) ? "✓ コピーした" : isDayOff(d) ? "休み（空で貼る）" : "まだ";
+    if(d === tyNext) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+  });
+  const go = $("tyCopy");
+  go.disabled = !any;
+  go.textContent = !any ? "クラスの順を入れる" : tyNext < 0 ? "閉じる" : DOW[tyNext] + "曜をコピー";
+}
 
 function openTallyDlg(){
   const t = db.settings.tally;
@@ -491,18 +556,21 @@ function openTallyDlg(){
     markMine("時数_列のずれ");
     save(); drawTallyPreview();
   };
+  tyDone = new Set(); tyNext = 0;
+  $("tyStat").textContent = "";
+  $("tySet").open = !tallyClasses().length;
   drawTallyPreview();
   $("tallyDlg").showModal();
 }
 function drawTallyPreview(){
-  const g = tallyGrid(), list = tallyClasses();
-  const block = Math.max(1, +db.settings.tally.block || 10);
-  $("tyPrev").textContent = g.map((r, i) => {
-    const d = Math.floor(i / block), r0 = i % block;
-    let who = r0 < list.length ? (r0 === 0 ? DOW[d] + "  " + list[r0] : "   " + list[r0]) : "";
+  const list = tallyClasses(), out = [];
+  for(let d = 0; d < WEEKDAYS; d++) tallyDayGrid(d).forEach((r, i) => {
+    let who = (i ? "   " : DOW[d] + "  ") + list[i];
     while(who.length < 10) who += " ";
-    return who + "│ " + r.map(v => v || "·").join(" ");
-  }).join("\n");
+    out.push(who + "│ " + r.map(v => v || "·").join(" "));
+  });
+  $("tyPrev").textContent = out.join("\n");
+  drawTallyDays();
 }
 async function copyText(text, msg){
   try{ await navigator.clipboard.writeText(text); }
@@ -513,7 +581,7 @@ async function copyText(text, msg){
     try{ document.execCommand("copy"); }catch(_){}
     ta.remove();
   }
-  toast(msg);
+  if(msg) toast(msg);
 }
 
 function fillSelect(sel, arr, val){
@@ -551,10 +619,39 @@ const HELP = {
        + "置いたものは、押すたびにそのクラスの行だけ作り直します。"
        + "年度の後半は読む週が増えるので、月末・学期末に1回押す使い方です。"]},
   tally: {t:"時数をコピー",
-    b:["<b>今の1週間を、Excel の時数集計表に貼れる形でコピーします。</b>"]},
-  newyear: {t:"新年度設定",
-    b:["<b>年度の初めの作業を順に並べた画面です。</b>",
-       "元に戻せない操作は ⚠ が付いた1つだけで、押す前に必ず確認が入ります。"]},
+    b:["<b>今の1週間を、Excel の時数集計表に貼れる形で、1日ずつコピーします。</b>",
+       "集計表のメモの欄には触りません。"]},
+  newyear: {t:"新年度の準備",
+    b:["<b>年度の初めの作業を5つの段に分けた画面です。</b>どの段からでも始められます。",
+       "元に戻せない操作は、前年度の保管の最後にある1つだけです。"]},
+  /* 新年度の準備の項目。**なぜ要るか・元に戻せるか。** 面にはいつも出さない */
+  ny_arc: {t:"前年度の週案を保管する",
+    b:["残したままでも動きますが、年々重くなって保存に時間がかかるようになります。",
+       "複製したファイルが保管庫になります。<b>最後の「本体から消す」だけは元に戻せません。</b>"
+       + "消す前に、複製と中身が合っているかを自動で突き合わせます。"]},
+  ny_roster: {t:"クラス・専科・第1週の月曜",
+    b:["ここが元になって、担任が開くクラスの一覧ができます。",
+       "第1週の月曜は、時数集計表のシート名（第◯週）の起点です。",
+       "いつでも直せます。前の年度の編成は変わりません。"]},
+  ny_tanpopo: {t:"たんぽぽの交流級",
+    b:["たんぽぽ時間割へ出す列が、ここで決まります。", "いつでも直せます。"]},
+  ny_target: {t:"たんぽぽ時間割の出す先",
+    b:["週案を書き入れる先のファイルです。前の年度のままなら、去年のファイルに出ます。",
+       "いつでも直せます。向こうのファイルは消えません。"]},
+  ny_base: {t:"基本時間割",
+    b:["担任が週を開いたとき、初めに出るのがこれです。空だと白い紙が出ます。",
+       "「後で入れる」にすると、先の段へ進めます。入れるまで残りに数えます。"
+       + "この画面から入れれば、後からでも第1週の分から出ます。",
+       "いつでも直せます。前の年度の基本時間割は変わりません。"]},
+  ny_events: {t:"年間行事計画表",
+    b:["入れると、その日の見出しに行事名が出ます。",
+       "貼り替える前の中身は別のシートに残すので、戻せます。"]},
+  ny_variant: {t:"A週・B週",
+    b:["1週ずれたまま使うと、週案・たんぽぽへ出したぶん・時数が全部ずれます。",
+       "いつでも直せます。"]},
+  ny_plan: {t:"クラスごとの週案シート",
+    b:["無くても、書いた時に自動で作られます。先に作ると、初めの1人が待たずに済みます。",
+       "何度押しても、あるシートには触りません。"]},
   tanpopo: {t:"たんぽぽ",
     b:["<b>組の並びや人数は右上の「組分けを直す」で変えます</b>（年度の初めと転入出のときだけ）。",
        "クラスの印は、担任の<b>「たんぽぽに提出」ボタン</b>で決まります。「済」＝提出ずみ、「未」＝まだ、「変未」＝提出のあとに直していて再提出まだ、「変」＝再提出ずみで出し直しが要ります。<b>チップを押すと、そのクラスの面を開きます。</b>",
@@ -632,10 +729,11 @@ const HELP = {
        "入るのは、表に載っている学年の各クラスの行・この週だけ・変えた欄だけです。",
        "入れる前に一覧で確認できます。「／」は授業なしになります。"]},
   impev: {t:"年間行事からコマを作る",
-    b:["<b>「連携シートを開く」で専用シートを開き、行事計画をそのまま貼ります。</b>",
-       "「連携シートから読む」で読み取り、入れない行のチェックを外して「入れる」を押します。",
-       "校時・対象は字から読みます（4h→4校時、AM→1〜4校時、12時台下校→5・6校時授業なし、"
-       + "2-6年→2〜6年）。読めない行は飛ばします。"]},
+    b:["<b>貼った行事計画から、校時と対象を字で読みます。</b>",
+       "4h→4校時、34h→3・4校時、AM→1〜4校時、特4h→5・6校時は授業なし、"
+       + "12時台下校→5・6校時は授業なし、2-6年→2〜6年（無ければ全校）。",
+       "校時の分からない予定（始業式など）は入れません。日の行事は、日の形から入れます。",
+       "「日付・校時・対象・行事名・備考」の5列の表でも読めます。"]},
   month: {t:"月で見る（B4）",
     b:["<b>ここは見るだけです。直すのは週の紙で。</b>"]},
   base: {t:"基本時間割",
@@ -643,7 +741,8 @@ const HELP = {
        "<b>「今週以降のみ変更」（既定）</b>は、開いている週から先だけが変わります。"
        + "<b>「今年度全体を変更」</b>は、過ぎた週の紙と時数も変わります。",
        "提出ずみの週で、たんぽぽへ渡る字が変わったら「変未」に戻ります。",
-       "A週・B週の2種類を持てます。表ごと貼って取り込めます。"]},
+       "A週・B週の2種類を持てます。表ごと貼って取り込めます。",
+       "空のクラスに入れると、朝学習には国語が入ります。違う日だけ直してください。"]},
   roster: {t:"学級編成",
     b:["<b>ここで決めたものが入口の表になります。</b>"]},
   paper: {t:"用紙・印刷",

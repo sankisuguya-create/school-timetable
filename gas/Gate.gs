@@ -150,6 +150,12 @@ const Gate = (function(){
     if(d && e === d) return true;          /* 設置者。シートもコードも直せる人 */
     return adminEmails().indexOf(e) >= 0;
   }
+  /* 元のファイルを開ける人（設置者と管理者）。**頼む相手として名前を出すため。** */
+  function keepers(){
+    const d = deployer(), out = d ? [d] : [];
+    for(const e of adminEmails()) if(out.indexOf(e) < 0) out.push(e);
+    return out;
+  }
   /* **設定は、教職員なら誰でも触れる。**
      前はここで「管理者だけ」を足していたが、学校で3人しか直せないと、
      基本時間割や学級編成を直したい人が、その3人の手が空くのを待つことになった。
@@ -188,6 +194,7 @@ const Gate = (function(){
   }
 
   return {judge:judge, check:check, checkAdmin:checkAdmin, isAdmin:isAdmin,
+          keepers:keepers, deployer:deployer,
           activeEmail:activeEmail, denyPage:denyPage, STAFF_DOMAIN:STAFF_DOMAIN};
 })();
 

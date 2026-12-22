@@ -255,7 +255,18 @@ function applyFixed(res){
     /* **基本時間割の窓で選んだ範囲で入れる**（今年度全体／今週以降のみ）。
        送るのは最後にまとめて1回 */
     const got = res.classes[cls];
-    baseEdit(cls, t => { t.A = clone(got.A || {}); t.B = clone(got.B || {}); }, false);
+    baseEdit(cls, t => {
+      for(const v of ["A", "B"]){
+        /* **表に朝学習の列は無い。** 入れてあった朝学習は残し、無ければ国語を置く */
+        const old = t[v] || {}, now = clone(got[v] || {});
+        for(let d = 0; d < WEEKDAYS; d++){
+          const k = ck(d, MORNING);
+          if(old[k] && !now[k]) now[k] = clone(old[k]);
+        }
+        baseMorning(now);
+        t[v] = now;
+      }
+    }, false);
     done.push(cls);
   }
   /* **窓が開いているあいだは下書きに入る。** 送るのは窓の

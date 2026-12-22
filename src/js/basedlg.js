@@ -41,6 +41,10 @@ function openSettings(){
   $("settingsFy").textContent = fy() + "年度";
   $("setPaperNow").textContent = db.settings.paper + "・タイトル"
     + (+db.settings.titlePt || 16) + "pt・詳細" + (+db.settings.notePt || 12) + "pt";
+  /* 時数表は、開いているクラスの学年へ入れる。クラスを開くまでは押せない形にする */
+  const cls = view.kind === "class";
+  $("setImpTally").disabled = !cls;
+  $("setImpTallyNow").textContent = cls ? "雛形を出して、貼り戻す" : "クラスの週案を開くと押せる";
   $("settingsDlg").showModal();
 }
 
@@ -296,6 +300,17 @@ function baseCompact(c){
   }
   if(keep.length) st.baseFrom[c] = keep; else delete st.baseFrom[c];
 }
+const baseCount = bank => Object.keys(bank || {}).length;
+/* 朝学習の既定は国語。**朝学習が1日も入っていない週にだけ、5日ぶん置く。**
+   コマが1つも無い週には置かない（朝学習だけの週は「入れた」ことにならない） */
+function baseMorning(bank, rest){
+  const s = SUB_BY_CODE.kokugo, days = [0, 1, 2, 3, 4].slice(0, WEEKDAYS);
+  if(!s || !SLOT_BY_ID[MORNING] || !baseCount(bank)) return;
+  /* rest ＝ 入っている日は残し、空いている日だけに置く */
+  if(!rest && days.some(d => bank[ck(d, MORNING)])) return;
+  for(const d of days)
+    if(!bank[ck(d, MORNING)]) bank[ck(d, MORNING)] = {title:s.name, subject:s.code};
+}
 /* 基本時間割を直す入口。**直す・版を片づける・提出を戻す・保存 を1本で。**
    下書きのあいだは本体を触らず、直したクラスだけ覚える ──
    本体へ入れて送るのは applyBaseDraft_（保存して閉じる／入れて閉じる）。
@@ -304,7 +319,13 @@ function baseCompact(c){
 function baseEdit(c, fn, send){
   const before = bsDraft ? null
     : {base: clone(Y().base[c] || {}), from: clone(baseVersions(c))};
-  for(const t of baseTargets(c)) fn(t);
+  for(const t of baseTargets(c)){
+    const was = ["A", "B"].filter(v => baseCount(t[v]));
+    fn(t);
+    /* **空だった週に初めて入ったときだけ、朝学習に国語を置く。**
+       後から空にしたものを、直すたびに戻さない */
+    for(const v of ["A", "B"]) if(was.indexOf(v) < 0) baseMorning(t[v]);
+  }
   baseCompact(c);
   if(bsDraft){ bsDirtyCls.add(c); paintBaseSave(); return; }
   baseMarkTp(c, before);
@@ -395,10 +416,20 @@ function drawBaseGrid(){
   }
   $("baseGrid").innerHTML = rows.join("") + "</table>";
 
-  const put = (k, cell) => baseEdit(c, t => {
-    const b = t[baseVar] || (t[baseVar] = {});
-    if(cell) b[k] = clone(cell); else delete b[k];
-  });
+  const put = (k, cell) => {
+    const first = cell && !baseCount(bank);
+    baseEdit(c, t => {
+      const b = t[baseVar] || (t[baseVar] = {});
+      if(cell) b[k] = clone(cell); else delete b[k];
+      /* 初めに打ったのが朝学習の1日でも、ほかの日には国語を置く */
+      if(first) baseMorning(b, true);
+    });
+    if(first){                       /* 置いた国語を、その場で見せる */
+      drawBaseGrid();
+      const e = $("baseGrid").querySelector("[data-k='" + k + "']");
+      if(e) e.focus();
+    }
+  };
   for(const e of $("baseGrid").querySelectorAll("select")) e.onchange = () => {
     const s = SUB_BY_CODE[e.value];
     e.dataset.subject = s ? s.code : "";
@@ -406,7 +437,9 @@ function drawBaseGrid(){
     paintBaseScope(c);
   };
   for(const e of $("baseGrid").querySelectorAll("input")) e.onchange = () => {
-    put(e.dataset.k, e.value.trim() ? {title:e.value.trim(), subject:null} : null);
+    /* 朝学習は時数に数えるので、教科の名前なら教科として持つ（ほかの休みの行は字だけ） */
+    const t = e.value.trim(), am = e.dataset.k.split("|")[1] === MORNING;
+    put(e.dataset.k, t ? {title:t, subject:am && SUB_BY_NAME[t] ? SUB_BY_NAME[t].code : null} : null);
     paintBaseScope(c);
   };
   $("bvA").setAttribute("aria-pressed", String(baseVar === "A"));
@@ -582,7 +615,7 @@ function saveAb(){
     Wait.end(w); $("abDlg").close();
     refreshWeek();
     toast("A週の起点を " + v + " にした");
-    if($("nyDlg").open) loadNewYear(); else pollNewYear();
+    if($("nyDlg").open) nySaved(); else pollNewYear();
   }, why => { Wait.end(w); $("abWhy").innerHTML = "<div class='box'>" + escText(why) + "</div>"; });
 }
 

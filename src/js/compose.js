@@ -80,6 +80,9 @@ function baseSetAt(cls, monISO){
 }
 
 function baseCell(cls, d, s){
+  /* **休みの日の朝学習に、基本時間割の字を出さない。** 1〜6は斜め線で隠れるが、
+     朝学習の欄は残るので、既定の国語が休みの日に出てしまう。手で書いた字は出る */
+  if(s === MORNING && isDayOff(d)) return null;
   const v = (((baseSetAt(cls, wkKey()) || {})[week().variant]) || {})[ck(d, s)];
   if(!v) return null;
   return {title:escText(v.title || ""), note:"", subject:v.subject || null, layer:"base", at:0};
@@ -715,7 +718,7 @@ const isDayOff     = d => dayForm(d) === "off";
 const isDaySpecial = d => dayForm(d) === "special";
 /* その日に、この校時の欄が紙に出るか。
    特別校時の日は朝学習の欄が無い（その分だけ下が上へ詰まる） */
-const slotShown = (d, s) => !(isDaySpecial(d) && s.id === "am2");
+const slotShown = (d, s) => !(isDaySpecial(d) && s.id === MORNING);
 
 function setDayForm(d, form){
   if(typeof isLocked === "function" && isLocked()) return false;

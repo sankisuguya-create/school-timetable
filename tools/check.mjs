@@ -1018,6 +1018,42 @@ ok("起点「2026/9/14」「２０２６－０９－１４」は 2026-09-14 に�
      return out.join();
    }) === "2026-09-14,2026-09-14");
 
+console.log("\n■ 基本時間割の朝学習は、国語を既定にする");
+const am = await p.evaluate(() => {
+  const keepY = JSON.stringify(db.years[String(fy())]), keepD = bsDraft, keepS = baseScope, c = "3-1", Yr = Y(), out = {};
+  baseScope = "year";
+  const row = bank => [0, 1, 2, 3, 4].map(d => ((bank || {})[d + "|am2"] || {}).title || "－").join("");
+  const put = (o, fn) => { bsDraft = {base: o, baseFrom: {}}; bsBefore = {base:{}, baseFrom:{}};
+    baseEdit(c, fn); return bsDraft.base[c]; };
+  const sub = {title:"算数", subject:"sansu"};
+  out.first = row(put({}, t => { t.A = {"0|p1":sub}; }).A);
+  out.none  = row(put({}, t => { t.A = {"0|p1":sub}; }).B);
+  out.had   = row(put({[c]:{A:{"0|p1":sub}}}, t => { t.A["0|p2"] = sub; }).A);
+  out.own   = row(put({}, t => { t.A = {"0|p1":sub, "1|am2":{title:"読書", subject:null}}; }).A);
+  bsDraft = {base:{[c]:{A:{"0|p1":sub, "2|am2":{title:"読書", subject:null}}, B:{"0|p1":sub}}}, baseFrom:{}};
+  applyFixed(fixedBuiltin());
+  out.impA = row(bsDraft.base[c].A); out.impB = row(bsDraft.base[c].B);
+  bsDraft = null;
+  /* 休みの日には出さない。手で書いた字は出す */
+  Yr.base[c] = {A:{"3|am2":{title:"国語", subject:"kokugo"}}, B:{"3|am2":{title:"国語", subject:"kokugo"}}};
+  delete (Yr.baseFrom || {})[c];
+  const w = week(), k = ck(3, "am2"), t = () => plain(compose(c, 3, "am2").title);
+  delete w.school[ck(3, DAY_SLOT)]; delete (w.home[c] || {})[k]; delete w.school[k]; delete (w.grade["3"] || {})[k];
+  out.on = t();
+  w.school[ck(3, DAY_SLOT)] = {title:"休み", note:"", subject:null, at:1};
+  out.off = t();
+  (w.home[c] || (w.home[c] = {}))[k] = {title:"登校日の話", note:"", subject:null, at:2};
+  out.hand = t();
+  db.years[String(fy())] = JSON.parse(keepY); bsDraft = keepD; baseScope = keepS;
+  return out;
+});
+ok("空のクラスに初めて入れると、5日とも国語", am.first === "国語国語国語国語国語", am);
+ok("コマの無い週（B週）には置かない", am.none === "－－－－－", am);
+ok("もう入っているクラスは、直しても勝手に足さない", am.had === "－－－－－", am);
+ok("朝学習のある時間割を写すと、写したとおり", am.own === "－読書－－－", am);
+ok("表の取り込みは、前の朝学習を残し、無ければ国語", am.impA === "－－読書－－" && am.impB === "国語国語国語国語国語", am);
+ok("休みの日には出さず、手で書いた字は出す", am.on === "国語" && am.off === "" && am.hand === "登校日の話", am);
+
 console.log("\n■ 固定時間割の取り込み");
 await p.locator(".nav[data-act='gate']").click(); await p.waitForTimeout(200);
 await p.locator(".tile[data-c='3-1']").click(); await p.waitForTimeout(300);
@@ -1233,10 +1269,48 @@ ok("もう一度押すと外れる",
 console.log("\n■ 時数のコピー");
 await p.locator(".nav[data-act='gate']").click(); await p.waitForTimeout(200);
 await p.locator(".tile[data-c='3-3']").click(); await p.waitForTimeout(300);
-const tsv = await p.evaluate(() => tallyTsv());
-ok("5日 × 1日ぶんの行数 の矩形になる", tsv.split("\n").length === 50, tsv.split("\n").length);
-ok("空のセルを含む（貼った先の形が揃う）", tsv.split("\n")[0].split("\t").length === 15,
-   tsv.split("\n")[0].split("\t").length);
+/* 実物の集計表は1日10行で、クラスの行の下の6行はメモの欄（結合セル）。
+   **コピーがメモの欄にかかると、Excel が貼り付けを断る** */
+const ty = await p.evaluate(() => {
+  const keep = JSON.stringify(db.settings.tally), out = {};
+  Object.assign(db.settings.tally, {anchor:"C2", classes:"3-1,3-2,3-3", block:10});
+  const g = tallyGrid();
+  out.rows = [0, 1, 2, 3, 4].map(d => tallyDayTsv(d).split("\n").length);
+  out.cols = tallyDayTsv(0).split("\n")[0].split("\t").length;
+  out.cell = [0, 1, 2, 3, 4].map(tallyDayCell).join();
+  out.same = [0, 1, 2, 3, 4].every(d => tallyDayTsv(d) === g.slice(d * 10, d * 10 + 3).map(r => r.join("\t")).join("\n"));
+  out.any = g.some(r => r.some(v => v));
+  db.settings.tally.anchor = "Ａａ４"; out.wide = tallyDayCell(1);
+  db.settings.tally = JSON.parse(keep);
+  return out;
+});
+ok("1日ぶんはクラスの行だけ（メモの結合した欄にかからない）", ty.rows.join() === "3,3,3,3,3" && ty.same && ty.any, ty);
+ok("空のセルを含む（貼った先の形が揃う）", ty.cols === 15, ty.cols);
+ok("貼るセルは C2・C12・C22・C32・C42", ty.cell === "C2,C12,C22,C32,C42" && ty.wide === "AA14", ty);
+await p.evaluate(() => { window.__copied = [];
+  Object.defineProperty(navigator, "clipboard", {configurable:true,
+    value:{writeText: async t => { window.__copied.push(t); }}}); });
+await p.locator("[data-act='tally']").click(); await p.waitForTimeout(250);
+const tyNow = () => p.evaluate(() => ({go: $("tyCopy").textContent, stat: $("tyStat").textContent,
+  st: [...document.querySelectorAll("#tyDays span")].map(e => e.textContent.slice(0, 1)).join(""),
+  at: (r => [r.left, r.top].map(Math.round).join())($("tyCopy").getBoundingClientRect()),
+  n: window.__copied.length, last: window.__copied.slice(-1)[0]}));
+const ty0 = await tyNow();
+ok("開くシートの名前（週番号）を出す", await p.evaluate(() =>
+   $("tyWhere").textContent.indexOf("「" + weekNo() + "」のシート") >= 0) === true,
+   await p.locator("#tyWhere").innerText());
+await p.locator("#tyCopy").click(); await p.waitForTimeout(100);
+const ty1 = await tyNow();
+ok("押すと月曜だけをコピーし、次は火曜になる",
+   ty0.go === "月曜をコピー" && ty1.go === "火曜をコピー" && ty1.n === 1
+   && ty1.last === await p.evaluate(() => tallyDayTsv(0)) && ty1.stat === "月曜をコピーした。C2 に貼る", ty1);
+ok("ボタンの位置は動かない", ty0.at === ty1.at, [ty0.at, ty1.at]);
+await p.locator("#tyDays button").nth(2).click(); await p.waitForTimeout(100);
+ok("曜日を選んでもコピーできる", (await tyNow()).stat === "水曜をコピーした。C22 に貼る" && (await tyNow()).go === "木曜をコピー", await tyNow());
+for(let i = 0; i < 3; i++){ await p.locator("#tyCopy").click(); await p.waitForTimeout(80); }
+ok("飛ばした曜日に戻り、5日とも済めば閉じるになる", (await tyNow()).go === "閉じる" && (await tyNow()).st === "✓✓✓✓✓", await tyNow());
+await p.locator("#tyCopy").click(); await p.waitForTimeout(100);
+ok("閉じる", await p.locator("#tallyDlg[open]").count() === 0);
 
 console.log("\n■ 授業名は枠いっぱい。入らないコマだけ縮める");
 await p.locator(".nav[data-act='gate']").click(); await p.waitForTimeout(200);
@@ -1594,6 +1668,7 @@ console.log("\n■ 時数の列は、時程シートの行を全部出す");
    時程シートのIDを既定から変えた学校では一覧に出ず、
    時数のコピーが空のまま画面からは直せなかった。 */
 await p.locator("[data-act='tally']").click(); await p.waitForTimeout(300);
+await p.evaluate(() => { $("tySet").open = true; });
 ok("時程の行の数だけ、列のずれの欄が出る",
    await p.locator("#tyCols input").count() === await p.evaluate(() => SLOTS.length),
    [await p.locator("#tyCols input").count(), await p.evaluate(() => SLOTS.length)]);
@@ -3264,6 +3339,7 @@ await p.evaluate(() => {
   openImpPlan("events");
 });
 await p.waitForTimeout(300);
+await p.click("#ipStep3");                 /* 取り消しは3つめの段（js/impflow.js） */
 ok("取り込みの窓に履歴が出る（取り消せるのは1件）",
    await p.locator("#ipHist button[data-imp]").count() === 1,
    await p.locator("#ipHist").innerText());
