@@ -716,6 +716,9 @@
       <button id="bsYear" aria-pressed="false">今年度全体を変更</button><button id="bsWeek" aria-pressed="true">今週以降のみ変更</button>
     </div></div>
   <p class="hint" id="baseScopeHint"></p>
+  <!-- 朝学習の空いているクラスがある時だけ出る。押すと全クラスぶんが下書きに入る -->
+  <div class="row" id="baseAm" hidden><span id="baseAmTx" role="status"></span>
+    <button class="btn" id="baseAmGo"></button></div>
   <div id="baseGrid"></div>
   <!-- 直しは下書きに溜まる。**ここを押すまでシートには入らない** -->
   <div class="end"><span class="hint" id="baseStat"></span>

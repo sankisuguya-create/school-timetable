@@ -1054,6 +1054,50 @@ ok("朝学習のある時間割を写すと、写したとおり", am.own === "�
 ok("表の取り込みは、前の朝学習を残し、無ければ国語", am.impA === "－－読書－－" && am.impB === "国語国語国語国語国語", am);
 ok("休みの日には出さず、手で書いた字は出す", am.on === "国語" && am.off === "" && am.hand === "登校日の話", am);
 
+console.log("\n■ 空いている朝学習に、開いている週から先だけ国語を入れる");
+const amf = await p.evaluate(() => {
+  window.__amKeep = [JSON.stringify(db.years[String(fy())]), iso(monday), baseScope, Backend.saveBaseAll];
+  const Yr = Y(), sub = {title:"算数", subject:"sansu"}, dok = {title:"読書", subject:null};
+  const all = {}; for(let d = 0; d < 5; d++) all[d + "|am2"] = dok;
+  monday = addDays(parseISO(baseStartMon()), 70);
+  const later = iso(addDays(monday, 28));
+  Yr.base = {}; Yr.baseFrom = {};
+  Yr.base["3-1"] = {A:{"0|p1":sub}, B:{"0|p1":sub, "2|am2":dok}};
+  Yr.base["3-2"] = {A:Object.assign({"0|p1":sub}, all), B:{}};       /* 埋まっている・B週は空 */
+  Yr.base["3-3"] = {A:Object.assign({"0|p1":sub}, all), B:{}};
+  Yr.baseFrom["3-3"] = [{from:later, A:{"0|p1":sub, "0|p2":sub}, B:{}}]; /* 先の版だけ空いている */
+  window.__sent = []; Backend.saveBaseAll = cs => window.__sent.push(cs.join());
+  openBaseDlg();
+  return {later, here: iso(monday)};
+});
+ok("空いているクラスだけを名前で出す", await p.locator("#baseAmTx").innerText() === "朝学習が空いているクラス：3-1・3-3",
+   await p.locator("#baseAmTx").innerText());
+await p.locator("#bsYear").click();                       /* 範囲が「今年度全体」でも過ぎた週は変えない */
+const amTop = await p.evaluate(() => $("baseGrid").offsetTop);
+await p.locator("#baseAmGo").click(); await p.waitForTimeout(100);
+ok("押しても表の位置は動かず、まだ入らない", await p.evaluate(t => $("baseGrid").offsetTop === t
+   && !Y().baseFrom["3-1"] && $("baseStat").textContent === "まだ入れていません" && $("baseAmGo").hidden, amTop) === true,
+   [amTop, await p.evaluate(() => [$("baseGrid").offsetTop, $("baseStat").textContent])]);
+await p.locator("#baseSave").click(); await p.waitForTimeout(150);
+const amr = await p.evaluate(() => {
+  const Yr = Y(), row = bank => [0, 1, 2, 3, 4].map(d => ((bank || {})[d + "|am2"] || {}).title || "－").join("");
+  const out = {old: [row(Yr.base["3-1"].A), row(Yr.base["3-1"].B)],
+    v1: (Yr.baseFrom["3-1"] || []).map(v => [v.from, row(v.A), row(v.B), v.A["0|p1"].title]),
+    c2: [row(Yr.base["3-2"].A), row(Yr.base["3-2"].B), (Yr.baseFrom["3-2"] || []).length],
+    v3: Yr.baseFrom["3-3"].map(v => [v.from, row(v.A), row(v.B)]), sent: window.__sent};
+  openBaseDlg(); out.again = $("baseAm").hidden; $("baseDlg").close();
+  const k = window.__amKeep; db.years[String(fy())] = JSON.parse(k[0]); monday = parseISO(k[1]); baseScope = k[2]; Backend.saveBaseAll = k[3];
+  save(); buildSheet();
+  return out;
+});
+ok("過ぎた週はそのまま", amr.old.join() === "－－－－－,－－読書－－", amr);
+ok("開いている週から、空いている日だけ国語（入れてある字とほかのコマは残る）",
+   JSON.stringify(amr.v1) === JSON.stringify([[amf.here, "国語国語国語国語国語", "国語国語読書国語国語", "算数"]]), amr);
+ok("埋まっているクラスと、コマの無い週には触らない", amr.c2[0] === "読書読書読書読書読書" && amr.c2[1] === "－－－－－" && amr.c2[2] === 0, amr);
+ok("先の週から使う版にも入る", JSON.stringify(amr.v3) === JSON.stringify([[amf.later, "国語国語国語国語国語", "－－－－－"]]), amr);
+ok("送るのは変えたクラスだけ、1回", amr.sent.join("/") === "3-1,3-3", amr.sent);
+ok("済めば、この行は出ない", amr.again === true);
+
 console.log("\n■ 固定時間割の取り込み");
 await p.locator(".nav[data-act='gate']").click(); await p.waitForTimeout(200);
 await p.locator(".tile[data-c='3-1']").click(); await p.waitForTimeout(300);

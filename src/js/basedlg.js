@@ -217,6 +217,7 @@ function openBaseDlg(){
     });
   }
   drawBaseGrid();
+  paintBaseMorning();
   $("baseDlg").showModal();
 }
 /* 下書きを本体へ入れてシートへ送る */
@@ -310,6 +311,38 @@ function baseMorning(bank, rest){
   if(!rest && days.some(d => bank[ck(d, MORNING)])) return;
   for(const d of days)
     if(!bank[ck(d, MORNING)]) bank[ck(d, MORNING)] = {title:s.name, subject:s.code};
+}
+/* ── 朝学習の空いている所へ、国語をまとめて置く ──────────
+   国語を既定にする前に入れたクラスには、朝学習が空のまま残っている。
+   **変えるのは、いつも開いている週から先だけ**（上の「変える範囲」に依らない）。
+   過ぎた週へ置くと、終わった月の国語の時数が増える。
+   入れてある朝学習と、コマが1つも無い週（A・B）には触らない。 */
+function baseMorningOpen(c){
+  const from = baseFromHere(), days = [0, 1, 2, 3, 4].slice(0, WEEKDAYS);
+  return [bsSetAt(c, from)].concat(bsVersions(c).filter(v => v.from > from))
+    .some(t => ["A", "B"].some(v => baseCount((t || {})[v])
+      && days.some(d => !t[v][ck(d, MORNING)])));
+}
+const baseMorningClasses = () => SUB_BY_CODE.kokugo && SLOT_BY_ID[MORNING]
+  ? allClasses().filter(baseMorningOpen) : [];
+/* 出すかどうかは窓を開いた時に決める（直している間に出入りすると、下の表が動く） */
+function paintBaseMorning(){
+  const cs = baseMorningClasses();
+  $("baseAm").hidden = !cs.length;
+  $("baseAmGo").hidden = false;
+  $("baseAmTx").innerHTML = "朝学習が空いているクラス：<b>" + escText(cs.slice(0, 6).join("・"))
+    + (cs.length > 6 ? " ほか" + (cs.length - 6) + "クラス" : "") + "</b>";
+  $("baseAmGo").textContent = md(monday) + "の週から国語を入れる";
+}
+function fillBaseMorning(){
+  const cs = baseMorningClasses(), keep = baseScope;
+  baseScope = "week";
+  try{
+    for(const c of cs) baseEdit(c, t => { for(const v of ["A", "B"]) baseMorning(t[v], true); });
+  } finally{ baseScope = keep; }
+  $("baseAmGo").hidden = true;
+  $("baseAmTx").innerHTML = "<b>" + cs.length + "クラスの空いている朝学習に国語を置いた。</b>「保存して閉じる」で入る";
+  drawBaseGrid();
 }
 /* 基本時間割を直す入口。**直す・版を片づける・提出を戻す・保存 を1本で。**
    下書きのあいだは本体を触らず、直したクラスだけ覚える ──

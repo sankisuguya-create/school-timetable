@@ -672,6 +672,7 @@ function wire(){
      ✕ で閉じても、Esc で閉じても、同じことが起きないと直したものが紙に出ない */
   on("baseDlg","close", () => { if(view.kind !== "gate") buildSheet(); });
   /* **直しは下書きに溜まる。** ここを押すまでシートには入らない（basedlg.js） */
+  on("baseAmGo","click", fillBaseMorning);
   on("baseSave","click", commitBaseDraft);
 
   /* 保存。**打つたびには送らない。** ここで1コマ1件にまとめて送る */
