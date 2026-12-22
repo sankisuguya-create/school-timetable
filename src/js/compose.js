@@ -246,7 +246,7 @@ function tallyCharOf(c){
    同じ決まりで数える。別々に書くと、Excel に貼った数と紙の数が食い違う。
 
    **字から教科を引く** ── コマの時数欄で書き替えた字も、その字の教科として
-   数える。「と」は図書だが国語として数える（教科シートの countAs）。
+   数える。「と」は図書だが国語として数える（config.js subFill_ の countAs）。
    どの教科の字にもならない字と空欄は数えない。 */
 function countSub(c){
   const sub = SUB_BY_SHORT[tallyCharOf(c)];

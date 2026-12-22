@@ -15,6 +15,7 @@
 
    **年度は、今日の日付で決める。** 開いている週の月曜から決めていた頃は、
    4/1 が木曜の年に、4/4 まで前の年度の画面が出ていた。3月からは次の年度を出す。
+   **使い始める前の年度（off）は済んだ扱い**なので、3月を待たずに次の年度を出す。
 ================================================================== */
 
 let nySt = null;         /* サーバが返した状態 */
@@ -22,6 +23,7 @@ let nyY = 0;             /* 準備している年度 */
 let nyStage = "";        /* 開いている段 */
 let nyBack = null;       /* 窓を閉じたら戻る週。null なら戻らない */
 let nyRows = null;       /* 前年度の行数。数えるのが遅いので、窓を開いているあいだ使い回す */
+let nyFrom = 0;          /* この画面を使い始める年度（サーバの設定）。0 ならまだ知らない */
 let nySeq = 0;           /* 追い越した返事を捨てるための番号 */
 
 const nyThis = () => { const d = new Date(); return d.getMonth() >= 2 ? d.getFullYear() : d.getFullYear() - 1; };
@@ -35,21 +37,31 @@ function pollNewYear(){
 /* off ＝ この画面を使い始める前の年度。**知らせを出さない**
    （やることは無いのに橙色だけが消えない） */
 function paintNewYear(r){
+  nyFrom = +r.from || 0;
   if(r.year !== fyOf(new Date())) return;      /* 3月に次の年度を見ているだけ */
   $("navNewYear").hidden = r.done || r.off;
-  $("nyHint").textContent = r.off ? r.year + "年度は、この画面を使い始める前の年度"
+  $("nyHint").textContent = r.off ? r.year + "年度は済んだ扱い。" + (r.year + 1) + "年度の準備を始められる"
     : r.done ? r.year + "年度は済み" : r.year + "年度は残り " + r.left;
 }
 
 function openNewYearDlg(){
-  nyY = nyThis();
-  /* 3月は、終わりかけの年度も選べる。**ほかの月は選ばせない** */
-  const ys = nyY > fyOf(new Date()) ? [nyY, nyY - 1] : [nyY];
-  $("nyYear").innerHTML = ys.map(y => "<option value='" + y + "'>" + y + "年度</option>").join("");
-  $("nyYear").disabled = ys.length < 2;
+  nyY = nyYears()[0];
+  nyPaintYears();
   nyBack = monday;
   $("nyDlg").showModal();
   nyStart();
+}
+/* 選べる年度。先頭が初めに出す年度。3月と、今の年度が使い始める前の年度の間は、
+   次の年度と今の年度の2つ。**ほかの月は選ばせない** */
+function nyYears(){
+  const now = fyOf(new Date());
+  return nyThis() > now || nyFrom > now ? [now + 1, now] : [now];
+}
+function nyPaintYears(){
+  const ys = nyYears();
+  $("nyYear").innerHTML = ys.map(y => "<option value='" + y + "'>" + y + "年度</option>").join("");
+  $("nyYear").value = String(nyY);
+  $("nyYear").disabled = ys.length < 2;
 }
 function nyPickYear(y){ nyY = y; nyStart(); }
 function nyStart(){
@@ -84,7 +96,10 @@ function nyGot(r){
   if(!nyStage) nyStage = (r.items.find(x => x.key === r.next)
                        || r.items.find(x => x.level === "later") || {stage:"open"}).stage;
   nyPaint();
+  const from = nyFrom;
   paintNewYear(r);
+  /* 立ち上がりの問い合わせが届いていなかった時は、ここで初めて次の年度を選べると分かる */
+  if(nyFrom !== from) nyPaintYears();
 }
 /* どこかの窓が閉じた・保存が終わった。**準備の画面を開いているときだけ見直す** */
 function nySaved(){ if($("nyDlg").open && nySt) loadNewYear(); }
@@ -120,7 +135,7 @@ function nyPaint(){
     b.onclick = () => { nyStage = s.key; nyPaint(); };
   });
   $("nyStat").textContent = !r ? ""
-    : r.off ? "この画面を使い始める前の年度（知らせは出ない）"
+    : r.off ? "済んだ扱い（この画面を使い始める前の年度）"
     : r.done ? "全部済んだ" : "残り " + r.left;
   const mine = r ? r.items.filter(x => x.stage === nyStage) : [];
   const now = mine.find(x => x.level === "ng");       /* 強く塗るのは、この項目だけ */
@@ -138,7 +153,8 @@ function nyItem(x, now){
   const off = x.level === "wait", act = NY_ACT[x.act];
   /* 合っているかを人が見るだけの項目は、「合っている」のほうを次の一手にする */
   const look = now && x.key === "variant" && x.skip;
-  return "<div class='nyit " + x.level + "'>"
+  /* wait は「処理中」のかぶせ（.wait）と同じ名前。そのまま付けると項目が浮いて重なる */
+  return "<div class='nyit " + (x.level === "wait" ? "notyet" : x.level) + "'>"
     + "<span class='nymk' aria-hidden='true'>" + NY_MARK[x.level] + "</span>"
     + "<div class='nytx'><b data-help='ny_" + x.key + "'>" + escText(x.label) + "</b>"
     + "<p>" + escText(x.state)

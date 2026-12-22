@@ -1082,7 +1082,7 @@ a.btn{color:inherit;text-decoration:none}
 .nytx p.hint{font-size:12px}
 .nyit .btn{flex:none;min-width:10.5em}
 .nyit .btn[data-skip],.nyit .btn[data-later]{min-width:0}
-.nyit.wait .nytx{color:var(--tx-sub)}
+.nyit.notyet .nytx{color:var(--tx-sub)}
 .nyflow .end .btn{min-width:16em}
 
 /* ── たんぽぽの出す先 ───────────────────────── */

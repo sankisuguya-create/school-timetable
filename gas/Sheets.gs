@@ -122,8 +122,10 @@ const Sheets = (function(){
         ["goudo_taiiku","合同体育","体",true,"合体","学年"],
         ["goudo_ongaku","合同音楽","音",true,"合音","学年"],
         ["gakunen_shukai","学年集会","特",true,"学年集","学年"],
-        /* 図書は固定時間割の「と」。数えるかは学校が決める（1文字を入れて true に） */
-        ["tosho","図書","",false],
+        /* 図書は固定時間割の「と」。false のとき画面が国語に数える（true なら
+           「と」を1つの教科として数える）。1文字が空の前のシートも同じに扱う
+           （→ src/js/config.js subFill_） */
+        ["tosho","図書","と",false],
         /* 数えない教科は1文字を空にする。**書くと Excel 側の集計が増える。** */
         ["gyoji","行事","",false],   ["kyushoku","給食","",false],
         ["club","クラブ","",false],  ["iinkai","委員会","",false]

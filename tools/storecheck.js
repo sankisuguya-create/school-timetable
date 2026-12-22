@@ -377,8 +377,10 @@ ok("ふつうの教科は、どの面にも出す（出す面は空）",
 ok("国語は数える／行事は数えない",
    subs.find(s => s.code === "kokugo").count === true
    && subs.find(s => s.code === "gyoji").count === false);
-ok("数えない教科の1文字は空",
-   subs.filter(s => !s.count).every(s => s.short === ""));
+/* 図書だけは「と」。画面が国語に数える（→ src/js/config.js subFill_） */
+ok("数えない教科の1文字は空（図書は「と」）",
+   subs.filter(s => !s.count).every(s => s.short === (s.code === "tosho" ? "と" : "")),
+   subs.filter(s => !s.count).map(s => s.code + ":" + s.short));
 
 /* ── 古いファイル（教科シートが4列のまま） ─────────
    1.23.0 で「たんぽぽ表記」「出す面」の2列を足した。**setup は既にある
@@ -2156,6 +2158,23 @@ console.log("\n■ 使い始める前の年度には、新年度の知らせを�
   ok("off の年度でも、手順の中身は返す", ev("Store.yearSetup(2026)").items.length > 0);
   ok("どの年度から出すかを返す（画面がそう言えるように）",
      ev("Store.yearSetup(2026)").from === 2027);
+  const o = ev('Store.yearSetup(2026, "2026-12-22")');
+  ok("2026年度は、全部の段が済んだ扱い", o.done === true && o.left === 0 && o.next === ""
+     && o.stages.every(x => x.state === "済み"), o.stages);
+  ok("済んだ扱いでも、シートの実際の状態は残す",
+     o.items.some(x => x.state === "済んだ扱い" && x.detail.indexOf("シートでは：") === 0), o.items);
+  /* 行事表とA週の起点は年度で分かれていない。今年度のうちに触らせない */
+  const lv = (day, k) => { const x = ev(`Store.yearSetup(2027, "${day}")`).items.find(i => i.key === k); return x.level + ":" + x.state; };
+  ok("2027年度の行事表とA週・B週は、3/1 まで待つ",
+     ["events", "variant"].every(k => lv("2026-12-22", k) === "wait:3/1から" && lv("2027-02-28", k) === "wait:3/1から"),
+     [lv("2026-12-22", "events"), lv("2026-12-22", "variant")]);
+  ok("3/1 からは行事表を入れられる", lv("2027-03-01", "events").indexOf("ng:") === 0, lv("2027-03-01", "events"));
+  ok("クラス・専科は、12月から始められる", ["ng", "ok"].indexOf(lv("2026-12-22", "roster").split(":")[0]) >= 0, lv("2026-12-22", "roster"));
+  /* この行が出来る前に作ったファイルには、設定の行が無い */
+  const cut = SHEETS["設定"].findIndex(row => String(row[at["キー"]]) === "新年度の準備を出す年度から");
+  const gone = SHEETS["設定"].splice(cut, 1)[0];
+  ok("設定の行が無いファイルでも、2026年度は済んだ扱い", ev("Store.yearSetup(2026)").off === true && ev("Store.yearSetup(2027)").off === false);
+  SHEETS["設定"].splice(cut, 0, gone);
   put(2026);
   ok("設定を動かせば、その年度から出る", ev("Store.yearSetup(2026)").off === false);
   put(2027);
@@ -2212,6 +2231,11 @@ console.log("\n■ 年間行事計画表は、画面から貼り替える");
 console.log("\n■ A週B週が、年間行事と合っているかを見る");
 (function(){
   const head = ["日付", "週", "行事計画（児童）", "行事計画（職員）"];
+  /* 2026年度は既定では済んだ扱いになるので、照合を見るあいだだけ2026年度から出す */
+  const ca = ev('Sheets.head("設定").at');
+  const since = v => { for(const row of SHEETS["設定"])
+    if(String(row[ca["キー"]]) === "新年度の準備を出す年度から") row[ca["値"]] = v; };
+  since(2026);
   ev('Store.writeVariantOrigin("2026-09-07")');
   ev("Store.writeEvents(" + JSON.stringify([head,
       ["2026-09-07", "A", "あ", ""], ["2026-09-14", "B", "い", ""],
@@ -2226,6 +2250,7 @@ console.log("\n■ A週B週が、年間行事と合っているかを見る");
   ok("1週ずれていれば名指しする", v.level === "ng", v);
   ok("ずれているものは、「これで合っている」で外せない", !v.skip, v);
   ok("どの日で食い違うかを言う", v.detail.indexOf("2026-09-") >= 0, v.detail);
+  since(2027);
   ev('Store.writeVariantOrigin("2026-09-07")');
 })();
 

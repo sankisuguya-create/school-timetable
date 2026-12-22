@@ -2348,11 +2348,25 @@ const Store = (function(){
     const start = firstMonday_(y);
     const names = a => a.slice(0, 6).join("・") + (a.length > 6 ? " ほか" + (a.length - 6) + "組" : "");
 
+    /* **使い始める前の年度（off）は、済んだ扱い。** もう走っている年度に「未了」と
+       出しても、やることは無いのに知らせだけが消えない。実際の状態は detail に残す。
+       設定の行は、この行が出来る前に作ったファイルには無い。**無ければ 2027 と読む**
+       （0 と読むと、2026年度の未了がいつまでも出る） */
+    const sv = readConfig()["新年度の準備を出す年度から"];
+    const since = String(sv === undefined || sv === null ? "" : sv).trim() === "" ? 2027 : (+sv || 0);
+    const off = since > 0 && y < since;
+
     const items = [];
     /* skip ＝ 外すときのボタンの字。**外してよいものにだけ付ける** */
     const put = (key, stage, label, level, state, more) => {
       const o = Object.assign({key, stage, label, level, state,
                                detail:"", act:"", skip:"", by:"", at:""}, more || {});
+      if(off && level !== "ok"){
+        o.level = "ok"; o.state = "済んだ扱い"; o.skip = ""; o.canLater = false;
+        o.detail = "シートでは：" + state + (o.detail ? "。" + o.detail : "");
+        items.push(o);
+        return o;
+      }
       const t = tk["skip." + key];
       if(o.skip && level === "ng" && t && t.on){
         o.level = "skip"; o.by = t.by; o.at = t.at;
@@ -2369,11 +2383,12 @@ const Store = (function(){
        誰も書けなくなる）。4/1 が木曜なら、4/1・4/2 は前の年度の最後の週に入る */
     const done = archiveDone(prev);
     const early = now < ymd(start);
-    const rows = done || early ? 0
+    const rows = done || early || off ? 0
                : (arcRows !== undefined && arcRows !== null) ? +arcRows : archiveCount(prev).rows;
     put("arc", "arc", prev + "年度の週案を保管する",
-        done ? "ok" : early ? "wait" : rows ? "ng" : "ok",
+        done || off ? "ok" : early ? "wait" : rows ? "ng" : "ok",
         done ? "保管ずみ（" + done.at.slice(0, 10) + "）"
+             : off ? "済んだ扱い"
              : early ? mdw_(start) + "から" : rows ? rows + "行が残っている" : "保管するものがない",
         {act:"arc", rows: rows,
          detail: early && !done ? "今週はまだ" + prev + "年度。先に次の段へ進んでよい" : ""});
@@ -2414,23 +2429,30 @@ const Store = (function(){
          /* 時間割が固まる前に4月を始める年がある。**読めない行は後回しにさせない** */
          canLater: !bwarn.length});
 
-    /* 4 行事・A週B週 */
+    /* 4 行事・A週B週。**3月になるまで始めない。** この2つは年度で分かれておらず、
+       12月に次の年度の行事表へ貼り替えると、今年度の残りの行事が画面から消え、
+       起点を動かすと今年度の残りのA週とB週が入れ替わる */
+    const shared = now < y + "-03-01";
+    const sharedWhy = "今年度と同じ所を使うので、先に変えると今年度の表示が変わる";
     let ev = null;
     try{ ev = readEvents(y); }catch(e){ ev = {events:{}, rows:0, warn:[String(e && e.message)]}; }
-    const evi = put("events", "events", "年間行事計画表", ev.rows && !ev.warn.length ? "ok" : "ng",
-        ev.warn.length ? "読めない行がある（読めたのは" + ev.rows + "日）"
+    const evi = put("events", "events", "年間行事計画表",
+        ev.rows && !ev.warn.length ? "ok" : shared ? "wait" : "ng",
+        shared && !(ev.rows && !ev.warn.length) ? "3/1から"
+          : ev.warn.length ? "読めない行がある（読めたのは" + ev.rows + "日）"
                        : ev.rows ? ev.rows + "日ぶん" : y + "年度はまだ入っていない",
-        {act:"events", detail: ev.warn.slice(0, 2).join(" ／ "),
+        {act:"events", detail: shared ? sharedWhy : ev.warn.slice(0, 2).join(" ／ "),
          skip: ev.rows ? "このままでよい" : "今年は使わない"});
     const vf = variantFit(y);
     const ab = vf.anchor ? mdw_(start) + "の週は" + variantAt_(vf.anchor, start) + "週" : "起点がまだ無い";
     /* 行事表がまだなら、照合する相手がいない。**入れるか、使わないと決めてから** */
     const later = evi.level === "ng" && !ev.rows;
-    put("variant", "events", "A週・B週", vf.level === "ok" ? "ok" : later ? "wait" : "ng",
+    put("variant", "events", "A週・B週", vf.level === "ok" ? "ok" : shared || later ? "wait" : "ng",
         vf.level === "ok" ? ab + "・行事表と合う"
+          : shared ? "3/1から"
           : later ? "行事表が決まると確かめられる"
           : vf.level === "ng" ? "行事表とずれている" : ab,
-        {act:"ab", detail: vf.level === "ok" || later ? "" : vf.detail,
+        {act:"ab", detail: vf.level === "ok" ? "" : shared ? sharedWhy : later ? "" : vf.detail,
          skip: vf.level === "warn" && vf.anchor ? "これで合っている" : ""});
 
     /* 5 確かめる */
@@ -2454,12 +2476,8 @@ const Store = (function(){
     });
     const left = items.filter(function(x){ return x.level !== "ok" && x.level !== "skip"; }).length;
     const next = items.filter(function(x){ return x.level === "ng"; })[0] || null;
-    /* **使い始める前の年度には、知らせを出さない。**
-       もう走っている年度に「準備が未了」と出しても、やることは無いのに
-       橙色の知らせだけが消えない。手順そのものは見られる。 */
-    const since = +readConfig()["新年度の準備を出す年度から"] || 0;
     return {year: y, prev: prev, stages: stages, items: items, left: left, done: left === 0,
-            off: since > 0 && y < since, from: since, start: ymd(start),
+            off: off, from: since, start: ymd(start),
             next: next ? next.key : "", file: Sheets.bookName()};
   }
   /* その日が A週か B週か。**画面と同じ数え方**（起点から1週ごとに入れ替わる） */

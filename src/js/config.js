@@ -87,8 +87,18 @@ function setSlots(list){
   SLOTS = list;
   SLOT_BY_ID = Object.fromEntries(SLOTS.map(s => [s.id, s]));
 }
+/* **図書は、シートの1文字が空でも「と」で数える。** 前の「教科」シートの図書は
+   1文字が空・数えない、で作ってあった。そのまま読むと図書の時間がどこにも
+   数えられず、手で「と」と書いても数えられない。数える先（countAs）はシートに
+   列が無いので、ここで足す。シートで「時数に数える」を TRUE にした学校では
+   国語に入れず、「と」を1つの教科として数える。 */
+function subFill_(s){
+  if(s.code !== "tosho") return s;
+  return Object.assign({}, s, {short: String(s.short || "").trim() || "と",
+                               countAs: s.count ? "" : "kokugo"});
+}
 function setSubjects(list){
-  SUBJECTS = list;
+  SUBJECTS = list.map(subFill_);
   SUB_BY_NAME = Object.fromEntries(SUBJECTS.map(s => [s.name, s]));
   SUB_BY_CODE = Object.fromEntries(SUBJECTS.map(s => [s.code, s]));
   SUB_BY_SHORT = subByShort_(SUBJECTS);

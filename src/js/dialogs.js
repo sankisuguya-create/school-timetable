@@ -150,12 +150,21 @@ function saveSubTable(){
     const r = rows.find(x => x.code === s.code);
     return r ? Object.assign({}, s, {name:r.name, short:r.short, tp:r.tp}) : s;
   }));
+  /* 図書の1文字は空にできない（config.js subFill_）。画面の欄と送る中身をそろえる */
+  let filled = false;
+  for(const r of rows){
+    const s = SUB_BY_CODE[r.code];
+    if(!s || r.short || !s.short) continue;
+    r.short = s.short; filled = true;
+    $("subRows").querySelector(".subrow[data-code='" + r.code + "'] [data-f=short]").value = s.short;
+  }
   save();
   drawPalette();
   if(view.kind !== "gate") redrawCenter(true);
-  $("subStat").textContent = "直しました。シートにも送っています。";
+  const note = filled ? "図書の1文字は空にできないので「と」に戻しました。" : "";
+  $("subStat").textContent = note + "直しました。シートにも送っています。";
   Backend.saveSubjects(rows, ok => {
-    $("subStat").textContent = ok ? "シートに入れました。"
+    $("subStat").textContent = ok ? note + "シートに入れました。"
                                   : "シートに送れませんでした。もう一度直すと送り直します。";
   });
 }
