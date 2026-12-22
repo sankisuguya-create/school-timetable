@@ -850,10 +850,10 @@
 
 <dialog id="tallyDlg"><div class="dlg wide">
   <h2>時数集計表へコピー</h2>
-  <!-- **曜日ごとに分けて貼る。** 集計表は曜日の間にメモの欄（結合セル）があり、
-       5日ぶんを1枚で貼ると「結合したセルには行えません」と断られる -->
-  <p id="tyWhere"></p>
-  <div class="ipsteps ny5" id="tyDays"></div>
+  <ol id="tyWhere"></ol>
+  <p class="hint">メモの欄・担当の行・教科の字の右の欄は空になる。メモを書いた週は「1日ずつ」で貼る。</p>
+  <details id="tyDay"><summary>1日ずつコピーする（メモと担当の行を残す）</summary>
+    <div class="ipsteps ny5" id="tyDays"></div></details>
   <pre class="mono" id="tyPrev"></pre>
   <details id="tySet"><summary>貼る位置の設定</summary>
     <div class="row"><span>月曜の貼る先</span><input type="text" id="tyAnchor" size="6">
@@ -865,7 +865,7 @@
     <div class="row" id="tyCols"></div>
   </details>
   <div class="end"><span class="hint" id="tyStat" role="status"></span>
-    <button class="btn go" id="tyCopy"></button></div>
+    <button class="btn go" id="tyCopy">5日まとめてコピー</button></div>
 </div></dialog>
 
 <!-- たんぽぽへ出す前の確認。**既定は「出さない」。**

@@ -2662,7 +2662,7 @@ ok("決まりごとは ？ の中にある", await p.evaluate(() =>
    /基本時間割/.test(HELP.tally3.b.join(""))) === true);
 ok("欄に残すのは、いまの状態だけ", await p.evaluate(() => {
      const t = $("tlyNote").textContent;
-     return t === "" || /読み/.test(t);
+     return t === "" || /^(\d+週ぶんをまだ読んでいません。|4月からの週は読み込み済み)/.test(t);
    }) === true, await p.evaluate(() => $("tlyNote").textContent));
 /* **畳んでおける。** 毎日見るものではないので、既定は畳む。
    開き閉じは覚える（毎回たたみ直させない） */
