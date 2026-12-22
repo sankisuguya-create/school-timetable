@@ -1182,6 +1182,8 @@ a.btn{color:inherit;text-decoration:none}
 #tallyDlg .end .btn{min-width:10em}
 #tyStat{margin-right:auto;font-size:13px}
 #tyPrev{max-height:26vh;overflow:auto}
+#baseAm{min-height:var(--btn-h,44px);align-items:center}
+#baseAm[hidden]{display:none}
 #tyDay[open] ~ #tyPrev{max-height:12vh}
 #tyWhere{margin:0 0 4px;padding-left:1.6em;line-height:1.9}
 #tySet{margin-top:10px}
@@ -3056,6 +3058,9 @@ body.mob .mpaper,body.mob .gvpaper,body.mob .cvpaper{place-self:center}
       <button id="bsYear" aria-pressed="false">今年度全体を変更</button><button id="bsWeek" aria-pressed="true">今週以降のみ変更</button>
     </div></div>
   <p class="hint" id="baseScopeHint"></p>
+  <!-- 朝学習の空いているクラスがある時だけ出る。押すと全クラスぶんが下書きに入る -->
+  <div class="row" id="baseAm" hidden><span id="baseAmTx" role="status"></span>
+    <button class="btn" id="baseAmGo"></button></div>
   <div id="baseGrid"></div>
   <!-- 直しは下書きに溜まる。**ここを押すまでシートには入らない** -->
   <div class="end"><span class="hint" id="baseStat"></span>
@@ -3591,7 +3596,7 @@ body.mob .mpaper,body.mob .gvpaper,body.mob .cvpaper{place-self:center}
 /* 版と日付。**ここの値は build.py が VERSION の中身に差し替える。**
    src を直接ブラウザで開いたときだけ dev のまま見える。
    直すのは VERSION のほう（版を上げるのは人の手。ビルド日は埋めない）。 */
-let APP_VERSION = "1.42.0";
+let APP_VERSION = "1.43.0";
 let BUILD_DATE  = "2026-12-22";
 
 /* 時程。行を固定しない（学校ごとに違う）。
@@ -16226,6 +16231,7 @@ function openBaseDlg(){
     });
   }
   drawBaseGrid();
+  paintBaseMorning();
   $("baseDlg").showModal();
 }
 /* 下書きを本体へ入れてシートへ送る */
@@ -16319,6 +16325,38 @@ function baseMorning(bank, rest){
   if(!rest && days.some(d => bank[ck(d, MORNING)])) return;
   for(const d of days)
     if(!bank[ck(d, MORNING)]) bank[ck(d, MORNING)] = {title:s.name, subject:s.code};
+}
+/* ── 朝学習の空いている所へ、国語をまとめて置く ──────────
+   国語を既定にする前に入れたクラスには、朝学習が空のまま残っている。
+   **変えるのは、いつも開いている週から先だけ**（上の「変える範囲」に依らない）。
+   過ぎた週へ置くと、終わった月の国語の時数が増える。
+   入れてある朝学習と、コマが1つも無い週（A・B）には触らない。 */
+function baseMorningOpen(c){
+  const from = baseFromHere(), days = [0, 1, 2, 3, 4].slice(0, WEEKDAYS);
+  return [bsSetAt(c, from)].concat(bsVersions(c).filter(v => v.from > from))
+    .some(t => ["A", "B"].some(v => baseCount((t || {})[v])
+      && days.some(d => !t[v][ck(d, MORNING)])));
+}
+const baseMorningClasses = () => SUB_BY_CODE.kokugo && SLOT_BY_ID[MORNING]
+  ? allClasses().filter(baseMorningOpen) : [];
+/* 出すかどうかは窓を開いた時に決める（直している間に出入りすると、下の表が動く） */
+function paintBaseMorning(){
+  const cs = baseMorningClasses();
+  $("baseAm").hidden = !cs.length;
+  $("baseAmGo").hidden = false;
+  $("baseAmTx").innerHTML = "朝学習が空いているクラス：<b>" + escText(cs.slice(0, 6).join("・"))
+    + (cs.length > 6 ? " ほか" + (cs.length - 6) + "クラス" : "") + "</b>";
+  $("baseAmGo").textContent = md(monday) + "の週から国語を入れる";
+}
+function fillBaseMorning(){
+  const cs = baseMorningClasses(), keep = baseScope;
+  baseScope = "week";
+  try{
+    for(const c of cs) baseEdit(c, t => { for(const v of ["A", "B"]) baseMorning(t[v], true); });
+  } finally{ baseScope = keep; }
+  $("baseAmGo").hidden = true;
+  $("baseAmTx").innerHTML = "<b>" + cs.length + "クラスの空いている朝学習に国語を置いた。</b>「保存して閉じる」で入る";
+  drawBaseGrid();
 }
 /* 基本時間割を直す入口。**直す・版を片づける・提出を戻す・保存 を1本で。**
    下書きのあいだは本体を触らず、直したクラスだけ覚える ──
@@ -18201,6 +18239,7 @@ function wire(){
      ✕ で閉じても、Esc で閉じても、同じことが起きないと直したものが紙に出ない */
   on("baseDlg","close", () => { if(view.kind !== "gate") buildSheet(); });
   /* **直しは下書きに溜まる。** ここを押すまでシートには入らない（basedlg.js） */
+  on("baseAmGo","click", fillBaseMorning);
   on("baseSave","click", commitBaseDraft);
 
   /* 保存。**打つたびには送らない。** ここで1コマ1件にまとめて送る */
