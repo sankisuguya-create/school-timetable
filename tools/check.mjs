@@ -1287,30 +1287,60 @@ const ty = await p.evaluate(() => {
 ok("1日ぶんはクラスの行だけ（メモの結合した欄にかからない）", ty.rows.join() === "3,3,3,3,3" && ty.same && ty.any, ty);
 ok("空のセルを含む（貼った先の形が揃う）", ty.cols === 15, ty.cols);
 ok("貼るセルは C2・C12・C22・C32・C42", ty.cell === "C2,C12,C22,C32,C42" && ty.wide === "AA14", ty);
-await p.evaluate(() => { window.__copied = [];
-  Object.defineProperty(navigator, "clipboard", {configurable:true,
-    value:{writeText: async t => { window.__copied.push(t); }}}); });
+/* 5日まとめて。**Excel の結合と形が1つでも違うと断られる**ので、升目に起こして確かめる */
+const th = await p.evaluate(() => {
+  const keep = JSON.stringify(db.settings.tally);
+  Object.assign(db.settings.tally, {anchor:"C2", classes:"3-1,3-2,3-3", block:10});
+  const box = document.createElement("div"); box.innerHTML = tallyHtml();
+  const g = tallyGrid(), occ = [], memo = [], bad = [];
+  [...box.querySelectorAll("tr")].forEach((tr, y) => { let x = 0; occ[y] = occ[y] || [];
+    for(const c of tr.cells){
+      while(occ[y][x] !== undefined) x++;
+      if(c.rowSpan > 1) memo.push(String.fromCharCode(67 + x) + (y + 2) + ":" + String.fromCharCode(66 + x + c.colSpan) + (y + 1 + c.rowSpan));
+      for(let j = 0; j < c.rowSpan; j++) for(let i = 0; i < c.colSpan; i++){
+        (occ[y + j] = occ[y + j] || []);
+        if(occ[y + j][x + i] !== undefined) bad.push([y + j, x + i]);
+        occ[y + j][x + i] = c.textContent;
+      }
+    }
+  });
+  db.settings.tally = JSON.parse(keep);
+  return {rows: occ.length, cols: [...new Set(occ.map(r => r.length))].join(), bad: bad.length, n: memo.length,
+          mon: memo.slice(0, 9).join(" "), last: memo[44],
+          same: g.every((r, y) => r.every((v, x) => v === occ[y][x])), right: occ.every(r => r[15] === "")};
+});
+ok("まとめての表は50行×16列（C2:R51）で、字は同じ場所に入る",
+   th.rows === 50 && th.cols === "16" && !th.bad && th.same && th.right, th);
+ok("結合の形が、実物のメモの欄と同じ", th.n === 45
+   && th.mon === "C6:D11 E6:F11 G6:H11 I6:I11 J6:K11 L6:M11 N6:N11 O6:P11 Q6:R11" && th.last === "Q46:R51", th);
 await p.locator("[data-act='tally']").click(); await p.waitForTimeout(250);
-const tyNow = () => p.evaluate(() => ({go: $("tyCopy").textContent, stat: $("tyStat").textContent,
-  st: [...document.querySelectorAll("#tyDays span")].map(e => e.textContent.slice(0, 1)).join(""),
-  at: (r => [r.left, r.top].map(Math.round).join())($("tyCopy").getBoundingClientRect()),
-  n: window.__copied.length, last: window.__copied.slice(-1)[0]}));
-const ty0 = await tyNow();
-ok("開くシートの名前（週番号）を出す", await p.evaluate(() =>
-   $("tyWhere").textContent.indexOf("「" + weekNo() + "」のシート") >= 0) === true,
+ok("開くシートの名前（週番号）と、貼る手順を出す", await p.evaluate(() =>
+   $("tyWhere").textContent.indexOf("「" + weekNo() + "」のシート") >= 0 && /Ctrl を1回押し、M/.test($("tyWhere").textContent)) === true,
    await p.locator("#tyWhere").innerText());
+/* 本当にクリップボードへ入ったかを、別のページに貼って見る */
+const pasteOut = async () => {
+  const q = await p.context().newPage();
+  await q.setContent("<div id=h contenteditable>x</div><textarea id=t></textarea>");
+  await q.evaluate(() => document.addEventListener("paste", e => {
+    window.__h = e.clipboardData.getData("text/html"); window.__t = e.clipboardData.getData("text/plain"); }));
+  await q.locator("#t").focus(); await q.keyboard.press("Control+V"); await q.waitForTimeout(100);
+  const r = await q.evaluate(() => ({h: (window.__h.match(/rowspan="?6/g) || []).length, t: window.__t}));
+  await q.close(); await p.bringToFront(); return r;
+};
 await p.locator("#tyCopy").click(); await p.waitForTimeout(100);
-const ty1 = await tyNow();
-ok("押すと月曜だけをコピーし、次は火曜になる",
-   ty0.go === "月曜をコピー" && ty1.go === "火曜をコピー" && ty1.n === 1
-   && ty1.last === await p.evaluate(() => tallyDayTsv(0)) && ty1.stat === "月曜をコピーした。C2 に貼る", ty1);
-ok("ボタンの位置は動かない", ty0.at === ty1.at, [ty0.at, ty1.at]);
+const all = await pasteOut();
+ok("まとめてコピーは、結合の形ごと入る", all.h === 45 && all.t.split("\n").length === 50, [all.h, all.t.split("\n").length]);
+ok("貼る先と、続けて押すキーが残る", await p.locator("#tyStat").innerText() === "✓ コピーした。C2 に Ctrl+V、続けて Ctrl → M",
+   await p.locator("#tyStat").innerText());
+await p.locator("#tyDay summary").click();
 await p.locator("#tyDays button").nth(2).click(); await p.waitForTimeout(100);
-ok("曜日を選んでもコピーできる", (await tyNow()).stat === "水曜をコピーした。C22 に貼る" && (await tyNow()).go === "木曜をコピー", await tyNow());
-for(let i = 0; i < 3; i++){ await p.locator("#tyCopy").click(); await p.waitForTimeout(80); }
-ok("飛ばした曜日に戻り、5日とも済めば閉じるになる", (await tyNow()).go === "閉じる" && (await tyNow()).st === "✓✓✓✓✓", await tyNow());
-await p.locator("#tyCopy").click(); await p.waitForTimeout(100);
-ok("閉じる", await p.locator("#tallyDlg[open]").count() === 0);
+const one = await pasteOut();
+ok("1日ずつは、その曜日のクラスの行だけが字で入る",
+   one.h === 0 && one.t.replace(/\r/g, "") === await p.evaluate(() => tallyDayTsv(2)), one);
+ok("コピーした曜日と貼るセルが分かる", await p.evaluate(() => $("tyStat").textContent === "✓ 水曜をコピーした。C22 に貼る"
+   && [...document.querySelectorAll("#tyDays span")].map(e => e.textContent[0]).join("") === "ココ✓ココ") === true,
+   await p.locator("#tyDays").innerText());
+await p.locator("#tallyDlg .dlgx").click(); await p.waitForTimeout(100);
 
 console.log("\n■ 授業名は枠いっぱい。入らないコマだけ縮める");
 await p.locator(".nav[data-act='gate']").click(); await p.waitForTimeout(200);
