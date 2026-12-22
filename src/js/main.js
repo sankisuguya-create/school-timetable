@@ -1065,15 +1065,11 @@ function wire(){
   });
 
   /* 時数 */
-  on("tyAnchor","change", e => { db.settings.tally.anchor = e.target.value.trim(); markMine("時数_貼る先"); save(); });
+  on("tyAnchor","change", e => { db.settings.tally.anchor = e.target.value.trim(); markMine("時数_貼る先"); save(); drawTallyDays(); });
   on("tyCls","change", e => { db.settings.tally.classes = e.target.value; markMine("時数_クラスの順"); save(); drawTallyPreview(); });
   on("tyBlock","input", e => { db.settings.tally.block = +e.target.value || 10; markMine("時数_1日の行数"); save(); drawTallyPreview(); });
-  on("tyCopy","click", () => {
-    const n = weekNo();
-    copyText(tallyTsv(), "コピーした。時数集計表の第" + (n || "?") + "週シートで <b>"
-      + escText(db.settings.tally.anchor) + "</b> を選んで貼る");
-    $("tallyDlg").close();
-  });
+  /* いつも同じ場所。押すたびに次の曜日へ進み、済んだら閉じる */
+  on("tyCopy","click", () => tyNext < 0 ? $("tallyDlg").close() : tallyCopyDay(tyNext));
 
   /* パネル */
   on("pAddLink","click", addLinkToSelection);

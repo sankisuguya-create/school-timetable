@@ -449,7 +449,10 @@ function applyPaper(){
 }
 
 /* ── 時数集計表へのコピー ───────────────────────
-   週ごとのシートに1回で貼れる矩形にする。空のセルも含める。
+   **曜日ごとに、クラスの行だけの矩形にする**（空のセルも含める）。
+   実物の集計表は、曜日ごとの塊が「クラスの行＋メモの欄」で、メモの欄は
+   6行ぶんが結合してある。5日ぶんを1枚にすると結合にかかり、Excel が
+   「この操作は結合したセルには行えません」と断る。通ったとしてもメモが消える。
    数えない教科は空欄にする（書くと Excel 側の出現数の集計が増える）。 */
 
 const tallyClasses = () =>
@@ -479,7 +482,56 @@ function tallyGrid(){
   }
   return rows;
 }
-const tallyTsv = () => tallyGrid().map(r => r.join("\t")).join("\n");
+/* 1日ぶん。**クラスの行だけ**（その下のメモの欄には触らない） */
+const tallyBlock = () => Math.max(1, +db.settings.tally.block || 10);
+function tallyDayGrid(d){
+  const b = tallyBlock();
+  return tallyGrid().slice(d * b, d * b + Math.min(b, tallyClasses().length));
+}
+const tallyDayTsv = d => tallyDayGrid(d).map(r => r.join("\t")).join("\n");
+/* その曜日を貼るセル。月曜が C2 で1日10行なら、火曜は C12 */
+function tallyDayCell(d){
+  const m = String(db.settings.tally.anchor || "").normalize("NFKC").trim().toUpperCase()
+    .match(/^([A-Z]+)(\d+)$/);
+  return m ? m[1] + (+m[2] + d * tallyBlock()) : "";
+}
+
+let tyDone = new Set();        /* この窓を開いてからコピーした曜日 */
+/* 次にコピーする曜日。**最後にコピーした曜日の次**（全部済んだら -1） */
+let tyNext = 0;
+function tallyCopyDay(d){
+  copyText(tallyDayTsv(d));      /* 済んだことと貼る先は、窓の下の1行に残す（消える知らせにしない） */
+  tyDone.add(d);
+  tyNext = -1;
+  for(let i = 1; i <= WEEKDAYS; i++){
+    const x = (d + i) % WEEKDAYS;
+    if(!tyDone.has(x)){ tyNext = x; break; }
+  }
+  $("tyStat").textContent = DOW[d] + "曜をコピーした。" + tallyDayCell(d) + " に貼る";
+  drawTallyDays();
+}
+function drawTallyDays(){
+  const n = weekNo(), any = tallyClasses().length > 0;
+  $("tyWhere").innerHTML = "Excel で<b>「" + (n || "?") + "」のシート</b>を開き、1日ずつコピーして貼る。"
+    + "教科の字の右の欄は、貼ると空になる。";
+  const box = $("tyDays");
+  if(!box.children.length) for(let d = 0; d < WEEKDAYS; d++){
+    const b = el("button", "ipstep", "");
+    b.type = "button";
+    b.innerHTML = "<b></b><span></span>";
+    b.onclick = () => tallyCopyDay(d);
+    box.appendChild(b);
+  }
+  [...box.children].forEach((b, d) => {
+    b.disabled = !any;
+    b.firstChild.textContent = DOW[d] + " → " + (tallyDayCell(d) || "?");
+    b.lastChild.textContent = tyDone.has(d) ? "✓ コピーした" : isDayOff(d) ? "休み（空で貼る）" : "まだ";
+    if(d === tyNext) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+  });
+  const go = $("tyCopy");
+  go.disabled = !any;
+  go.textContent = !any ? "クラスの順を入れる" : tyNext < 0 ? "閉じる" : DOW[tyNext] + "曜をコピー";
+}
 
 function openTallyDlg(){
   const t = db.settings.tally;
@@ -504,18 +556,21 @@ function openTallyDlg(){
     markMine("時数_列のずれ");
     save(); drawTallyPreview();
   };
+  tyDone = new Set(); tyNext = 0;
+  $("tyStat").textContent = "";
+  $("tySet").open = !tallyClasses().length;
   drawTallyPreview();
   $("tallyDlg").showModal();
 }
 function drawTallyPreview(){
-  const g = tallyGrid(), list = tallyClasses();
-  const block = Math.max(1, +db.settings.tally.block || 10);
-  $("tyPrev").textContent = g.map((r, i) => {
-    const d = Math.floor(i / block), r0 = i % block;
-    let who = r0 < list.length ? (r0 === 0 ? DOW[d] + "  " + list[r0] : "   " + list[r0]) : "";
+  const list = tallyClasses(), out = [];
+  for(let d = 0; d < WEEKDAYS; d++) tallyDayGrid(d).forEach((r, i) => {
+    let who = (i ? "   " : DOW[d] + "  ") + list[i];
     while(who.length < 10) who += " ";
-    return who + "│ " + r.map(v => v || "·").join(" ");
-  }).join("\n");
+    out.push(who + "│ " + r.map(v => v || "·").join(" "));
+  });
+  $("tyPrev").textContent = out.join("\n");
+  drawTallyDays();
 }
 async function copyText(text, msg){
   try{ await navigator.clipboard.writeText(text); }
@@ -526,7 +581,7 @@ async function copyText(text, msg){
     try{ document.execCommand("copy"); }catch(_){}
     ta.remove();
   }
-  toast(msg);
+  if(msg) toast(msg);
 }
 
 function fillSelect(sel, arr, val){
@@ -564,7 +619,8 @@ const HELP = {
        + "置いたものは、押すたびにそのクラスの行だけ作り直します。"
        + "年度の後半は読む週が増えるので、月末・学期末に1回押す使い方です。"]},
   tally: {t:"時数をコピー",
-    b:["<b>今の1週間を、Excel の時数集計表に貼れる形でコピーします。</b>"]},
+    b:["<b>今の1週間を、Excel の時数集計表に貼れる形で、1日ずつコピーします。</b>",
+       "集計表のメモの欄には触りません。"]},
   newyear: {t:"新年度の準備",
     b:["<b>年度の初めの作業を5つの段に分けた画面です。</b>どの段からでも始められます。",
        "元に戻せない操作は、前年度の保管の最後にある1つだけです。"]},

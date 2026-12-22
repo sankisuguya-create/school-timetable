@@ -848,19 +848,24 @@
     <input type="range" id="vz" min="30" max="160" step="5"><span id="vzV"></span>%</div>
 </div></dialog>
 
-<dialog id="tallyDlg"><div class="dlg">
+<dialog id="tallyDlg"><div class="dlg wide">
   <h2>時数集計表へコピー</h2>
-  <p>週ごとのシートに、<b>1回で貼れる1つの矩形</b>にしてある。空のセルも含めてあるので、貼った先の形がそのまま揃う。<br>
-     教科は1文字。<b>時数に数えない教科（行事・給食・クラブ）は空にしてある</b>——書くと Excel 側の集計が増える。</p>
-  <div class="row"><span>貼る先</span><input type="text" id="tyAnchor" size="6">
-    <span style="color:var(--tx-sub);font-size:12px">この左上のセルを選んでから貼る</span></div>
-  <div class="row"><span>クラスの順</span><input type="text" id="tyCls" style="flex:1;min-width:16em">
-    <span style="color:var(--tx-sub);font-size:12px">上から順に</span></div>
-  <div class="row"><span>1日ぶんの行数</span><input type="number" id="tyBlock" min="1" max="30" style="width:5em">
-    <span style="color:var(--tx-sub);font-size:12px">次の曜日が始まるまでの行数</span></div>
-  <div class="row" id="tyCols"></div>
+  <!-- **曜日ごとに分けて貼る。** 集計表は曜日の間にメモの欄（結合セル）があり、
+       5日ぶんを1枚で貼ると「結合したセルには行えません」と断られる -->
+  <p id="tyWhere"></p>
+  <div class="ipsteps ny5" id="tyDays"></div>
   <pre class="mono" id="tyPrev"></pre>
-  <div class="end"><button class="btn go" id="tyCopy">クリップボードにコピー</button></div>
+  <details id="tySet"><summary>貼る位置の設定</summary>
+    <div class="row"><span>月曜の貼る先</span><input type="text" id="tyAnchor" size="6">
+      <span style="color:var(--tx-sub);font-size:12px">月曜の1組目の「朝」のセル</span></div>
+    <div class="row"><span>クラスの順</span><input type="text" id="tyCls" style="flex:1;min-width:16em">
+      <span style="color:var(--tx-sub);font-size:12px">上から順に</span></div>
+    <div class="row"><span>1日ぶんの行数</span><input type="number" id="tyBlock" min="1" max="30" style="width:5em">
+      <span style="color:var(--tx-sub);font-size:12px">次の曜日が始まるまでの行数</span></div>
+    <div class="row" id="tyCols"></div>
+  </details>
+  <div class="end"><span class="hint" id="tyStat" role="status"></span>
+    <button class="btn go" id="tyCopy"></button></div>
 </div></dialog>
 
 <!-- たんぽぽへ出す前の確認。**既定は「出さない」。**
