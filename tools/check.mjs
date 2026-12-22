@@ -3301,6 +3301,74 @@ const spmSwap = await p.evaluate(() => {
 ok("採用しなおすと、仮のぶんは残らない",
    spmSwap.tent === 0 && spmSwap.real > 0, spmSwap);
 
+console.log("\n■ 長期休みを、期間でまとめて休みにする（vacation.js）");
+await p.evaluate(() => {
+  window.__vk = [JSON.stringify(db.years[String(fy())]), iso(monday), JSON.stringify(view), Backend.cellChanged];
+  window.__vc = [];
+  const real = Backend.cellChanged;
+  Backend.cellChanged = (...a) => { window.__vc.push(a); return real(...a); };
+  /* 2027/2/10（水）〜2/22（月）。平日9日。11日は休み済み、12日は特別校時、15日に予定、16日は校外が覆う */
+  const put = (day, slot, title, g) => { const keep = monday, dt = parseISO(day); monday = mondayOf(dt);
+    const w = week(), b = g ? (w.grade[g] || (w.grade[g] = {})) : w.school;
+    b[ck(Math.round((dt - monday) / 864e5), slot)] = {title, note:"", subject:null, at:1, sat:7}; monday = keep; };
+  put("2027-02-11", "day", "休み"); put("2027-02-12", "day", "特別校時");
+  put("2027-02-15", "p3", "避難訓練"); put("2027-02-15", "p5", "学年集会", "3");
+  put("2027-02-16", "p2", "自然学校"); put("2027-02-16", "trip:p2", "校外学習");
+  openView({kind:"school"});
+});
+await p.waitForTimeout(300);
+const vform = () => p.evaluate(() => { const keep = monday, o = [];
+  for(let dt = parseISO("2027-02-08"); dt <= parseISO("2027-02-23"); dt = addDays(dt, 1)){
+    const d = (dt.getDay() + 6) % 7; if(d > 5) continue; monday = mondayOf(dt); o.push({"":"・", special:"特", off:"休"}[dayForm(d)]); }
+  monday = keep; return o.join(""); });
+const vac0 = await vform();
+await p.evaluate(() => { if(isLocked()) setLock(false); });
+await p.locator("#vacOpen").click(); await p.waitForTimeout(200);
+ok("日を入れるまで押せず、履歴も出ない", await p.locator("#vacGo").isDisabled() && await p.locator("#vacHistWrap").isHidden());
+const vset = async (a, b) => { await p.locator("#vacFrom").fill(a); await p.locator("#vacTo").fill(b); await p.waitForTimeout(150);
+  return p.locator("#vacStat").innerText(); };
+ok("終わりが前なら、理由を言って押せない", /始まりの日より前/.test(await vset("2027-02-22", "2027-02-10")) && await p.locator("#vacGo").isDisabled());
+ok("年度の外は選べない", /年度ごとに入れる/.test(await vset("2027-03-25", "2027-04-07")) && await p.locator("#vacGo").isDisabled(),
+   await p.locator("#vacStat").innerText());
+ok("土日だけなら、平日が無いと言う", /平日はありません/.test(await vset("2027-02-13", "2027-02-14")) && await p.locator("#vacGo").isDisabled());
+const vt = await vset("2027-02-10", "2027-02-22");
+ok("日数・もう休みの日・特別校時・隠れる予定を、入れる前に見せる",
+   /平日 8日を休み/.test(vt) && /1日は、もう休み/.test(vt) && /特別校時の日も休みになります：2\/12（金）/.test(vt)
+   && /2\/15（月）　避難訓練（全校）・学年集会（3年）/.test(vt) && !/自然学校/.test(vt), vt);
+ok("見るだけでは書かない", await vform() === vac0 && await p.evaluate(() => window.__vc.length) === 0);
+const vTop = () => p.evaluate(() => Math.round($("vacGo").getBoundingClientRect().top));
+const vt0 = await vTop();
+ok("ボタンに日数が出る", await p.locator("#vacGo").innerText() === "8日を休みにする", await p.locator("#vacGo").innerText());
+await p.locator("#vacGo").click(); await p.waitForTimeout(300);
+ok("平日だけが休みになる（土曜と期間の外はそのまま）", vac0 === "・・・休特・・・・・・・・・" && await vform() === "・・休休休・休休休休休・休・", [vac0, await vform()]);
+const vsent = await p.evaluate(() => window.__vc.filter(a => a[3] === "day").map(a => [a[2], a[4], a[5].year, a[5].monday, a[6]].join()));
+ok("送るのは変えた8日だけ。週と、前の中身・時刻も渡す", vsent.length === 8 && vsent[1] === "4,7,2026,2027-02-08,特別校時" && vsent[7] === "0,0,2026,2027-02-22,", vsent);
+ok("まだ届いていないことを言い、二度は押せない", /まだ全員には届いていない/.test(await p.locator("#vacStat").innerText())
+   && await p.locator("#vacGo").isDisabled());
+ok("入れてもボタンの位置は動かない", await vTop() === vt0, [vt0, await vTop()]);
+ok("書いた予定は消えていない", await p.evaluate(() => { const k = monday; monday = parseISO("2027-02-15");
+  const t = week().school["0|p3"].title; monday = k; return t; }) === "避難訓練");
+ok("まとめて入れた休みが下に出て、取り込みの履歴には混ざらない", /2\/10（水）〜2\/22（月）\s+8日/.test(await p.locator("#vacHist").innerText())
+   && await p.evaluate(() => { let h; impHistory(x => h = x); return h.every(x => x.kind !== "vac"); }), await p.locator("#vacHist").innerText());
+ok("もう一度同じ期間を入れると、もう全部休みと言う", /もう全部休み/.test(await vset("2027-02-10", "2027-02-22")) && await p.locator("#vacGo").isDisabled());
+/* 1日だけ手でふつうに戻してから、まとめて取り消す */
+await p.evaluate(() => { const k = monday; monday = parseISO("2027-02-15"); setDayForm(2, ""); monday = k; });
+await p.locator("#vacHist button").click(); await p.waitForTimeout(200);
+ok("取り消す前に、特別校時へ戻る日を言う", /7日の休み/.test(await p.locator("#okTtl").innerText())
+   && /2\/12（金） は特別校時に戻ります/.test(await p.locator("#okBody").innerText()), await p.locator("#okBody").innerText());
+await p.locator("#okYes").click(); await p.waitForTimeout(300);
+ok("入れる前の形に、全部戻る（先に休みだった日は休みのまま）", await vform() === vac0, await vform());
+ok("履歴は取り消し済みになる", /取り消し済み/.test(await p.locator("#vacHist").innerText()) && await p.locator("#vacHist button").count() === 0);
+await vset("2027-02-10", "2027-02-10"); await p.evaluate(() => setLock(true)); await vset("2027-02-10", "2027-02-12");
+ok("ロック中は押せず、理由が出る", await p.locator("#vacGo").isDisabled() && /ロック/.test(await p.locator("#vacStat").innerText()));
+await p.evaluate(() => setLock(false));
+await p.locator("#vacDlg .dlgx").click();
+await p.evaluate(() => openView({kind:"class", cls:"3-1"})); await p.waitForTimeout(200);
+ok("担任の面には入口を出さない", await p.locator("#vacOpen").isHidden());
+await p.evaluate(() => { const k = window.__vk; db.years[String(fy())] = JSON.parse(k[0]); Backend.cellChanged = k[3];
+  monday = parseISO(k[1]); openView(JSON.parse(k[2])); save(); });
+await p.waitForTimeout(300);
+
 console.log("\n■ 年間行事の取り込みを、1回で取り消す（impundo.js）");
 /* **入れたときのままのコマだけ戻す。** 入れたあとで直されたコマは残す。
    入れる前に中身があったコマは、その中身（教科も）に戻す。空だったコマは空に戻す */

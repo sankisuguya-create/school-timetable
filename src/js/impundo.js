@@ -112,7 +112,8 @@ function impChunks(items){
 
 /* 書き終えたら呼ぶ。中身を日ごとに置き、見出しを最初の月曜に置く。
    **中身が変わらなかったコマは記録しない**（戻すものが無い） */
-function impRecFinish(rec){
+/* more ＝ 見出しに足すもの（長期休みは kind:"vac" と期間 → vacation.js） */
+function impRecFinish(rec, more){
   const keep = monday;
   const byDay = {}, weeks = {};
   let n = 0;
@@ -132,7 +133,7 @@ function impRecFinish(rec){
         impPut_(parseISO(m), +d, IMP_BODY + rec.id + ":" + i, text));
     }
     const head = {v:1, id: rec.id, at: Date.now(), by: myEmail(),
-                  n, weeks: Object.keys(weeks).sort(), undone: null};
+                  n, weeks: Object.keys(weeks).sort(), undone: null, ...more};
     impPutHead_(head);
     return head;
   } finally { monday = keep; }
@@ -161,8 +162,9 @@ const impPutHead_ = head => impPut_(impHeadMon(fy()), 0, IMP_HEAD + head.id, imp
 
 /* ── 履歴を読む ─────────────────────────────── */
 
-/* 見出しの週を読んでから、その年度の取り込みを新しい順に返す */
-function impHistory(then){
+/* 見出しの週を読んでから、その年度の取り込みを新しい順に返す。
+   kind を渡すと、その種類だけ（長期休み "vac"）。渡さなければ行事の取り込みだけ */
+function impHistory(then, kind){
   const mon = impHeadMon(fy());
   readByFy({[fyOf(mon)]: {[iso(mon)]: true}}, () => {
     const keep = monday;
@@ -173,7 +175,7 @@ function impHistory(then){
       for(const k in st){
         if(k.indexOf("0|" + IMP_HEAD) !== 0) continue;
         const h = impUnpack(st[k].title);
-        if(h && h.id) out.push(h);
+        if(h && h.id && (h.kind || "") === (kind || "")) out.push(h);
       }
     } finally { monday = keep; }
     out.sort((a, b) => b.at - a.at);

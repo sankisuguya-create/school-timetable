@@ -1071,6 +1071,12 @@ function wire(){
   on("tyBlock","input", e => { db.settings.tally.block = +e.target.value || 10; markMine("時数_1日の行数"); save(); drawTallyPreview(); });
   on("tyCopy","click", tallyCopyAll);
 
+  /* 長期休み */
+  on("vacOpen","click", openVacDlg);
+  on("vacFrom","change", vacLook);
+  on("vacTo","change", vacLook);
+  on("vacGo","click", vacGo);
+
   /* パネル */
   on("pAddLink","click", addLinkToSelection);
   on("pClear","click", () => {

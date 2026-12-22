@@ -599,6 +599,8 @@
             <i id="dayPeek"></i></summary>
           <div class="dayin"><div class="dayrow" id="dayRow"></div></div>
         </details>
+        <!-- 畳みの外に置く。中に入れると、期間で入れられることに気づけない -->
+        <button class="btn" id="vacOpen" type="button">長期休みをまとめて入れる…</button>
       </div>
 
     </aside>
@@ -1107,6 +1109,17 @@
   </div>
 </div></dialog>
 
+<!-- 長期休みを期間でまとめて休みにする（js/vacation.js）。全学年の面からだけ開く -->
+<dialog id="vacDlg"><div class="dlg">
+  <h2>長期休みをまとめて休みにする <span class="subttl" id="vacFy"></span></h2>
+  <p>期間の平日を、<b>全クラスで「休み」</b>にします。コマの中身は消えません。</p>
+  <div class="row"><label>始まり <input type="date" id="vacFrom"></label>
+    <label>終わり <input type="date" id="vacTo"></label></div>
+  <p id="vacStat" role="status"></p>
+  <div class="end"><button class="btn go" id="vacGo"></button></div>
+  <div id="vacHistWrap" hidden><h3>この年度にまとめて入れた休み</h3><div id="vacHist"></div></div>
+</div></dialog>
+
 <!-- この日の形。**全学年の面からだけ開く。**
      効く範囲が全クラスなので、担任の画面からは押せない -->
 <dialog id="dayDlg"><div class="dlg">
@@ -1258,6 +1271,7 @@
 /* @include js/impevent.js */
 /* @include js/impflow.js */
 /* @include js/impundo.js */
+/* @include js/vacation.js */
 /* @include js/compose.js */
 /* @include js/writecell.js */
 /* @include js/spmonth.js */
