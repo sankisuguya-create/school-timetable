@@ -56,8 +56,10 @@ function impTallyTemplate(){
         if(!(s.id in t.cols)) continue;
         /* 特別校時の日は朝学習が無い。紙に出ていないものを数えない */
         if(!slotShown(d, s)) continue;
-        const sub = countSub(compose(g.list[r], d, s.id));
-        line[t.cols[s.id]] = sub ? sub.short : "";
+        /* **コマに出ている字を書く。** 数える先の字（図書なら「国」）を書くと、
+           そのまま貼り戻しただけで図書のコマが国語に変わる */
+        const c = compose(g.list[r], d, s.id);
+        line[t.cols[s.id]] = countSub(c) ? tallyCharOf(c) : "";
       }
     }
     rows.push(line);

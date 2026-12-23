@@ -1661,6 +1661,27 @@ const Store = (function(){
     if(state.__row) Sheets.setRow('たんぽぽ状態', state.__row, obj);
     else Sheets.appendObjs('たんぽぽ状態', [obj]);
   }
+  /* 出力記録だけを、何クラスぶんでも**まとめて**書く。1クラスずつ putTpState_ を呼ぶと、
+     見出しの読みと5欄の書きがクラスの数だけ往復する。続いた行は1回で書く。
+     まだ行の無いクラスは最後に1回で足す。呼び出し元は ScriptLock を保持する */
+  function putTpExports_(year, mon, list){
+    if(!list.length) return;
+    if(!Sheets.sheet('たんぽぽ状態')) Sheets.setup();
+    const had = list.filter(function(x){ return x.state.__row; })
+      .sort(function(a, b){ return a.state.__row - b.state.__row; });
+    if(had.length){
+      const {sh, at} = Sheets.head('たんぽぽ状態'), col = at['出力記録'] + 1;
+      for(let i = 0; i < had.length; ){
+        let j = i + 1;
+        while(j < had.length && had[j].state.__row === had[j - 1].state.__row + 1) j++;
+        sh.getRange(had[i].state.__row, col, j - i, 1)
+          .setValues(had.slice(i, j).map(function(x){ return [x.state['出力記録']]; }));
+        i = j;
+      }
+    }
+    Sheets.appendObjs('たんぽぽ状態', list.filter(function(x){ return !x.state.__row; })
+      .map(function(x){ return Object.assign({}, x.state, {'年度':year, '月曜':mon, 'クラス':x.cls}); }));
+  }
   function markTpChanges_(year, patches){
     if(!patches.length) return;
     const months = {};
@@ -1730,7 +1751,8 @@ const Store = (function(){
      行が1つも無いあいだは、今までどおり「設定」の たんぽぽファイルID を
      1本の出す先として返す。**版を上げただけの学校が、貼った瞬間に
      出せなくなるのを避ける。** 画面から1本でも足せば、そちらが正本になる。 */
-  function tpTargets(){
+  /* cfg ＝ もう読んである設定。渡せば読み直さない */
+  function tpTargets(cfg){
     const rows = Sheets.readAllSoft("たんぽぽ出力先").rows;
     const out = [];
     for(const r of rows){
@@ -1748,7 +1770,7 @@ const Store = (function(){
       }
       return out;
     }
-    const legacy = String(readConfig()["たんぽぽファイルID"] || "").trim();
+    const legacy = String((cfg || readConfig())["たんぽぽファイルID"] || "").trim();
     return legacy ? [{name: "たんぽぽ時間割", url: legacy, def: true, legacy: true}] : [];
   }
   /* 出す先を丸ごと書き替える。**1行ずつ足さない。**
@@ -1803,7 +1825,7 @@ const Store = (function(){
   function tpOpen(url){
     const cfg = readConfig();
     let want = String(url || "").trim(), label = "たんぽぽ出力先のURL", where = "";
-    const targets = tpTargets();
+    const targets = tpTargets(cfg);
     if(!want){
       const def = targets.filter(function(x){ return x.def; })[0] || targets[0];
       if(!def) throw new Error("たんぽぽ時間割の出す先が1つもありません。"
@@ -1893,20 +1915,46 @@ const Store = (function(){
      いちばん左（0）に入れ続けると、タブが 10月 → 9月 → … と逆順に並び、
      たんぽぽ担当は毎週いちばん右ではなく左端を探すことになる。
      いまある週シートのうち、自分より前の週の**いちばん右**の次に入れる。 */
-  function weekIndex_(ss, name){
+  /* names ＝ いまのシート名の並び。**名前は1枚ずつ聞くと枚数ぶん往復する**ので、
+     呼ぶ側が1回だけ集めて渡す */
+  function weekIndex_(names, name){
     const mine = weekOrder(name);
     if(mine < 0) return 0;
-    const sheets = ss.getSheets();
     let after = -1, before = -1;
-    for(let i = 0; i < sheets.length; i++){
-      const o = weekOrder(sheets[i].getName());
+    for(let i = 0; i < names.length; i++){
+      const o = weekOrder(names[i]);
       if(o < 0 || o === mine) continue;
       if(o < mine) after = i;                       /* 自分より前の週 */
       else if(before < 0) before = i;               /* 自分より後の週の、いちばん左 */
     }
     if(after >= 0) return after + 1;                /* その次へ */
     if(before >= 0) return before;                  /* いちばん前の週なら、その手前へ */
-    return sheets.length;                           /* 週シートが1枚も無ければ末尾 */
+    return names.length;                            /* 週シートが1枚も無ければ末尾 */
+  }
+
+  /* 国語・算数の直下の担当者に、「教師わりあて」の**同じ場所**を見る式を置く。
+     1マスずつ置くと、児童の数 × 10コマほどの往復になる（書き出しでいちばん遅かった所）。
+     「同じ場所」は R[0]C[0] と書けばどのマスでも同じ式なので、1回で置ける。
+     **置けたかは、全部書き終えてから tpCheckRefs_ が見る。** 途中で読むと、
+     そこまでの書きぶんを全部反映し終えるまで待つことになる */
+  const TP_REF = function(a){ return '=IF(LEFT(' + a + ',1)="交","た"&MID(' + a + ',2,999),' + a + '&"")'; };
+  const tpAt_ = function(rc){ return colLetter_(rc[1]) + rc[0]; };
+  function tpTeacherRefs_(nw, cells){
+    if(!cells.length) return;
+    try{ nw.getRangeList(cells.map(tpAt_)).setFormulaR1C1(TP_REF("'教師わりあて'!R[0]C[0]")); }
+    catch(e){ Logger.log("担当者の式をまとめて置けなかった: " + ((e && e.message) || e)); }
+  }
+  /* 1マスだけ見て、違っていれば1マスずつ置き直す。
+     速くするために、担当者の欄が壊れたシートを配らない */
+  function tpCheckRefs_(nw, cells){
+    if(!cells.length) return;
+    const bare = function(s){ return String(s).replace(/['$\s]/g, ""); };
+    const last = cells[cells.length - 1];
+    try{
+      if(bare(nw.getRange(last[0], last[1]).getFormula()) === bare(TP_REF("'教師わりあて'!" + tpAt_(last)))) return;
+    }catch(e){ Logger.log("担当者の式を確かめられなかった: " + ((e && e.message) || e)); }
+    for(const rc of cells)
+      nw.getRange(rc[0], rc[1], 1, 1).setFormulas([[TP_REF("'教師わりあて'!" + tpAt_(rc))]]);
   }
 
   /* titles = {クラス: {"0": {p1:"国語", …}, …}}（0〜4 は月〜金）
@@ -1918,8 +1966,13 @@ const Store = (function(){
     finally{ lock.releaseLock(); }
   }
   function exportWeek_(year, mondayISO, titles, cols, slots, name, url, submitted){
+    const t0 = Date.now();
     const {ss, cfg} = tpOpen(url);
-    const current = tpSubmits(year, mondayISO);
+    /* **提出の2枚はここで1回だけ読む。** ロックを持っているあいだ、ほかの保存は
+       入らないので、最後の「出した印」までこの読みを使い回せる */
+    const pre = {state: Sheets.readAllSoft('たんぽぽ状態').rows,
+                 submit: Sheets.readAllSoft('たんぽぽ提出').rows};
+    const current = tpSubmits(year, mondayISO, pre);
     if(submitted !== undefined){
       for(const c of Object.keys(titles || {})){
         if(!TimetableDomain.submissionUnchanged(current[c], submitted[c]))
@@ -1989,15 +2042,17 @@ const Store = (function(){
        getSheetByName は字どおりしか比べない ── 見つけられずに挿して止まる。
        正規化して並べて探す */
     const sameName_ = n => String(n).normalize("NFKC") === String(sheetName).normalize("NFKC");
-    let old = null;
-    for(const sh of ss.getSheets()) if(sameName_(sh.getName())){ old = sh; break; }
+    const t1 = Date.now();
+    const sheets = ss.getSheets(), names = sheets.map(function(sh){ return sh.getName(); });
+    const oldAt = names.findIndex(sameName_);
     let backup = "";
-    if(old){
-      backup = Sheets.stash(old, "前の");
-      if(!backup) ss.deleteSheet(old);       /* 空のシートだけは消す。残す値が無い */
+    if(oldAt >= 0){
+      backup = Sheets.stash(sheets[oldAt], "前の");
+      if(backup) names[oldAt] = backup;
+      else{ ss.deleteSheet(sheets[oldAt]); names.splice(oldAt, 1); }   /* 空のシートだけは消す。残す値が無い */
     }
     /* **週の順に右へ並べる。** いちばん左に入れ続けるとタブが逆順になる */
-    const nw = ss.insertSheet(sheetName, weekIndex_(ss, sheetName));
+    const nw = ss.insertSheet(sheetName, weekIndex_(names, sheetName));
     Sheets.grow(nw, rows.length, width);     /* 26列を超えると落ちる。先に伸ばす */
     /* **値を入れる前に、B列から右を「書式なしテキスト」にする。**
        交流級の見出し 1-2 は、そのままだと 1月2日 として取り込まれる。
@@ -2026,11 +2081,7 @@ const Store = (function(){
        （「た:山田」はそのまま、「交:山田」は「た:山田」）。
        参照元を直せば出したシートにも出る。手で書き換えれば式は消える。
        **前方一致にする。** 「外国語」は国語に入れない。 */
-    for(const rc of refCells){
-      const a1 = "'教師わりあて'!" + colLetter_(rc[1]) + rc[0];
-      nw.getRange(rc[0], rc[1], 1, 1).setFormulas([[
-        '=IF(LEFT(' + a1 + ',1)="交","た"&MID(' + a1 + ',2,999),' + a1 + '&"")']]);
-    }
+    tpTeacherRefs_(nw, refCells);
     nw.setFrozenColumns(1);
     nw.setFrozenRows(1);
 
@@ -2049,18 +2100,18 @@ const Store = (function(){
     const colW = Math.max(20, Math.min(200, +cfg["たんぽぽ列幅"] || TP_COL_W));
     nw.setColumnWidth(1, TP_LABEL_W);
     if(width > 1) nw.setColumnWidths(2, width - 1, colW);
-    for(let d = 0; d < 5; d++)
-      nw.getRange(2 + d * TP_BUILD_ROWS, 1).setNumberFormat("m/d（ddd）");
+    const tops = [0, 1, 2, 3, 4].map(function(d){ return 2 + d * TP_BUILD_ROWS; });
+    nw.getRangeList(tops.map(function(r){ return "A" + r; })).setNumberFormat("m/d（ddd）");
 
     /* **偶数組の列に地を敷く。** 奇数組は白のまま。
        たんぽぽ担当は組ごとに見るので、どこからどこまでが自分の組かが
        ひと目で要る。色だけに頼らないよう、組の境目には太い縦罫線も引く。 */
     const F = Sheets.TANPOPO_FILL;
-    const even = [];                    /* 偶数組の列（1始まり・シートの列番号） */
-    for(let i = 0; i < plan.length; i++)
-      if(plan[i].group % 2 === 0) even.push(2 + i);
-    for(const c of even)
-      nw.getRange(1, c, rows.length, 1).setBackground(F.evenBody);
+    /* **地の色は全部のマスぶんを組んでから、1回で塗る。** 行ごと・列ごとに塗ると、
+       授業名の30行 × 偶数組の列の数だけ往復する。null は地の色なし */
+    const isEven = [false].concat(plan.map(function(x){ return x.group % 2 === 0; }),
+                                  staff.map(function(){ return false; }));
+    const bg = rows.map(function(){ return isEven.map(function(e){ return e ? F.evenBody : null; }); });
 
     /* 授業名の行は灰色。**たんぽぽの中で受けるコマだけ、条件付き書式で白に戻す。**
        白にするのは次のどちらか。
@@ -2068,14 +2119,17 @@ const Store = (function(){
          ・授業名そのものが 国語・算数・自立 で始まる（Sheets.TANPOPO_OWN）
        2つめは、担当者・場所を直す前でも自分の持ちコマが白く出るようにするため。
        **前方一致にする。** 「含むか」で見ると「外国語」が「国語」を含む。 */
-    const rules = [];
+    const rules = [], right = colLetter_(width);
+    /* 授業名の30行の範囲は、1回でまとめて取る */
+    const rngs = nw.getRangeList([].concat.apply([], tops.map(function(top){
+      return TP_TITLE_OFF.map(function(off){ return "B" + (top + off) + ":" + right + (top + off); });
+    }))).getRanges();
     for(let d = 0; d < 5; d++){
       const top = 2 + d * TP_BUILD_ROWS;
-      for(const off of TP_TITLE_OFF){
-        const r = top + off;
-        const rng = nw.getRange(r, 2, 1, width - 1);
-        rng.setBackground(F.imported);
-        for(const c of even) nw.getRange(r, c).setBackground(F.evenImported);
+      for(let i = 0; i < TP_TITLE_OFF.length; i++){
+        const r = top + TP_TITLE_OFF[i];
+        const rng = rngs[d * TP_TITLE_OFF.length + i];
+        for(let c = 1; c < width; c++) bg[r - 1][c] = isEven[c] ? F.evenImported : F.imported;
         const own = Sheets.TANPOPO_OWN.map(function(w){
           return 'LEFT(B' + r + ',' + w.length + ')="' + w + '"';
         }).join(",");
@@ -2083,10 +2137,10 @@ const Store = (function(){
           .whenFormulaSatisfied('=OR(LEFT(B' + (r + 1) + ',1)="た",' + own + ')')
           .setBackground(F.own).setRanges([rng]).build());
       }
-      nw.getRange(top, 1, 1, width).setFontWeight("bold");
-      for(const off of [5, 10, 11])
-        nw.getRange(top + off, 1, 1, width).setBackground("#EFEFEF");
+      for(const off of [5, 10, 11]) bg[top + off - 1].fill("#EFEFEF");
     }
+    nw.getRange(1, 1, rows.length, width).setBackgrounds(bg);
+    nw.getRangeList(tops.map(function(r){ return "A" + r + ":" + right + r; })).setFontWeight("bold");
 
     /* 組の境目に太い縦罫線。**色に頼らない手がかり。**
        支援員の列との境にも引く（別のまとまりなので） */
@@ -2094,31 +2148,37 @@ const Store = (function(){
     for(let i = 1; i < plan.length; i++)
       if(plan[i].group !== plan[i - 1].group) edges.push(2 + i);
     if(staff.length) edges.push(2 + plan.length);
-    for(const c of edges)
-      nw.getRange(1, c, rows.length, 1)
+    if(edges.length)
+      nw.getRangeList(edges.map(function(c){ const L = colLetter_(c); return L + "1:" + L + rows.length; }))
         .setBorder(null, true, null, null, null, null, "#5A6773",
                    SpreadsheetApp.BorderStyle.SOLID_THICK);
 
     nw.setConditionalFormatRules(rules);
+    tpCheckRefs_(nw, refCells);
     SpreadsheetApp.flush();
+    const t2 = Date.now();
     /* **シートはもう出来ている。** ここから先（提出の記録づけ・読み直し）が
        失敗しても、出したこと自体を失敗にはしない。「出せませんでした」と
        出るともう一度押されて、前のぶんの退けシートだけ増える。理由は返す。 */
     let recordWhy = "", submits = null;
     try{
       if(submitted !== undefined){
-        const states = tpStates_(year, mondayISO);
+        const states = tpStates_(year, mondayISO, pre), put = [];
         const target = ss.getId();
         for(const c of Object.keys(titles || {})){
           if(!current[c]) continue;
           const state = states[c] || {}, exports = current[c].exports || {};
           exports[target] = current[c].at;
           state['出力記録'] = JSON.stringify(exports);
-          putTpState_(year, mondayISO, c, state);
+          put.push({cls: c, state: state});
         }
+        putTpExports_(year, mondayISO, put);
+        /* 書いたものを、そのまま返す中身にも載せる（読み直さない） */
+        for(const x of put) if(!x.state.__row)
+          pre.state.push(Object.assign({}, x.state, {'年度':year, '月曜':mondayISO, 'クラス':x.cls}));
         SpreadsheetApp.flush();
       }
-      submits = tpSubmits(year, mondayISO);
+      submits = tpSubmits(year, mondayISO, pre);
     }catch(e){
       recordWhy = String((e && e.message) || e);
       Logger.log("出力記録づけに失敗（シートは出来ている）: " + recordWhy);
@@ -2131,7 +2191,9 @@ const Store = (function(){
             staff: staff.length, rows: rows.length, backup: backup, colW: colW,
             wrote: wrote, empty: empty, days: 5, list: list,
             groups: plan.map(function(x){ return x.group; }),
-            submits: submits, recordWhy: recordWhy};
+            submits: submits, recordWhy: recordWhy,
+            /* かかった時間の内わけ。「管理・システム」に出す（→ docs/spec.md 7節） */
+            ms: {open: t1 - t0, build: t2 - t1, mark: Date.now() - t2}};
   }
   /* ── 新年度の設定 ────────────────────────────
      **4月に開いたとき、何を、どの順でやるかを1画面で出す。**
@@ -2348,11 +2410,25 @@ const Store = (function(){
     const start = firstMonday_(y);
     const names = a => a.slice(0, 6).join("・") + (a.length > 6 ? " ほか" + (a.length - 6) + "組" : "");
 
+    /* **使い始める前の年度（off）は、済んだ扱い。** もう走っている年度に「未了」と
+       出しても、やることは無いのに知らせだけが消えない。実際の状態は detail に残す。
+       設定の行は、この行が出来る前に作ったファイルには無い。**無ければ 2027 と読む**
+       （0 と読むと、2026年度の未了がいつまでも出る） */
+    const sv = readConfig()["新年度の準備を出す年度から"];
+    const since = String(sv === undefined || sv === null ? "" : sv).trim() === "" ? 2027 : (+sv || 0);
+    const off = since > 0 && y < since;
+
     const items = [];
     /* skip ＝ 外すときのボタンの字。**外してよいものにだけ付ける** */
     const put = (key, stage, label, level, state, more) => {
       const o = Object.assign({key, stage, label, level, state,
                                detail:"", act:"", skip:"", by:"", at:""}, more || {});
+      if(off && level !== "ok"){
+        o.level = "ok"; o.state = "済んだ扱い"; o.skip = ""; o.canLater = false;
+        o.detail = "シートでは：" + state + (o.detail ? "。" + o.detail : "");
+        items.push(o);
+        return o;
+      }
       const t = tk["skip." + key];
       if(o.skip && level === "ng" && t && t.on){
         o.level = "skip"; o.by = t.by; o.at = t.at;
@@ -2369,11 +2445,12 @@ const Store = (function(){
        誰も書けなくなる）。4/1 が木曜なら、4/1・4/2 は前の年度の最後の週に入る */
     const done = archiveDone(prev);
     const early = now < ymd(start);
-    const rows = done || early ? 0
+    const rows = done || early || off ? 0
                : (arcRows !== undefined && arcRows !== null) ? +arcRows : archiveCount(prev).rows;
     put("arc", "arc", prev + "年度の週案を保管する",
-        done ? "ok" : early ? "wait" : rows ? "ng" : "ok",
+        done || off ? "ok" : early ? "wait" : rows ? "ng" : "ok",
         done ? "保管ずみ（" + done.at.slice(0, 10) + "）"
+             : off ? "済んだ扱い"
              : early ? mdw_(start) + "から" : rows ? rows + "行が残っている" : "保管するものがない",
         {act:"arc", rows: rows,
          detail: early && !done ? "今週はまだ" + prev + "年度。先に次の段へ進んでよい" : ""});
@@ -2414,23 +2491,30 @@ const Store = (function(){
          /* 時間割が固まる前に4月を始める年がある。**読めない行は後回しにさせない** */
          canLater: !bwarn.length});
 
-    /* 4 行事・A週B週 */
+    /* 4 行事・A週B週。**3月になるまで始めない。** この2つは年度で分かれておらず、
+       12月に次の年度の行事表へ貼り替えると、今年度の残りの行事が画面から消え、
+       起点を動かすと今年度の残りのA週とB週が入れ替わる */
+    const shared = now < y + "-03-01";
+    const sharedWhy = "今年度と同じ所を使うので、先に変えると今年度の表示が変わる";
     let ev = null;
     try{ ev = readEvents(y); }catch(e){ ev = {events:{}, rows:0, warn:[String(e && e.message)]}; }
-    const evi = put("events", "events", "年間行事計画表", ev.rows && !ev.warn.length ? "ok" : "ng",
-        ev.warn.length ? "読めない行がある（読めたのは" + ev.rows + "日）"
+    const evi = put("events", "events", "年間行事計画表",
+        ev.rows && !ev.warn.length ? "ok" : shared ? "wait" : "ng",
+        shared && !(ev.rows && !ev.warn.length) ? "3/1から"
+          : ev.warn.length ? "読めない行がある（読めたのは" + ev.rows + "日）"
                        : ev.rows ? ev.rows + "日ぶん" : y + "年度はまだ入っていない",
-        {act:"events", detail: ev.warn.slice(0, 2).join(" ／ "),
+        {act:"events", detail: shared ? sharedWhy : ev.warn.slice(0, 2).join(" ／ "),
          skip: ev.rows ? "このままでよい" : "今年は使わない"});
     const vf = variantFit(y);
     const ab = vf.anchor ? mdw_(start) + "の週は" + variantAt_(vf.anchor, start) + "週" : "起点がまだ無い";
     /* 行事表がまだなら、照合する相手がいない。**入れるか、使わないと決めてから** */
     const later = evi.level === "ng" && !ev.rows;
-    put("variant", "events", "A週・B週", vf.level === "ok" ? "ok" : later ? "wait" : "ng",
+    put("variant", "events", "A週・B週", vf.level === "ok" ? "ok" : shared || later ? "wait" : "ng",
         vf.level === "ok" ? ab + "・行事表と合う"
+          : shared ? "3/1から"
           : later ? "行事表が決まると確かめられる"
           : vf.level === "ng" ? "行事表とずれている" : ab,
-        {act:"ab", detail: vf.level === "ok" || later ? "" : vf.detail,
+        {act:"ab", detail: vf.level === "ok" ? "" : shared ? sharedWhy : later ? "" : vf.detail,
          skip: vf.level === "warn" && vf.anchor ? "これで合っている" : ""});
 
     /* 5 確かめる */
@@ -2454,12 +2538,8 @@ const Store = (function(){
     });
     const left = items.filter(function(x){ return x.level !== "ok" && x.level !== "skip"; }).length;
     const next = items.filter(function(x){ return x.level === "ng"; })[0] || null;
-    /* **使い始める前の年度には、知らせを出さない。**
-       もう走っている年度に「準備が未了」と出しても、やることは無いのに
-       橙色の知らせだけが消えない。手順そのものは見られる。 */
-    const since = +readConfig()["新年度の準備を出す年度から"] || 0;
     return {year: y, prev: prev, stages: stages, items: items, left: left, done: left === 0,
-            off: since > 0 && y < since, from: since, start: ymd(start),
+            off: off, from: since, start: ymd(start),
             next: next ? next.key : "", file: Sheets.bookName()};
   }
   /* その日が A週か B週か。**画面と同じ数え方**（起点から1週ごとに入れ替わる） */

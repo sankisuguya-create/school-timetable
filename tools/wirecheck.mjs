@@ -82,7 +82,10 @@ await p.addInitScript(() => {
     /* 使い始める前の年度には知らせを出さない（設定「新年度の準備を出す年度から」） */
     const since = window.__nySince === undefined ? 2027 : window.__nySince;
     return {year:y, prev:y - 1, stages, items, left, done: left === 0,
-            off: since > 0 && y < since, from: since, start: firstMonday(y),
+            off: since > 0 && y < since, /* off の年度は済んだ扱い */
+            ...(since > 0 && y < since ? {done:true, left:0, next:"", stages: stages.map(s => ({...s, left:0, state:"済み"})),
+              items: items.map(x => x.level === "ok" ? x : {...x, level:"ok", state:"済んだ扱い", detail:"シートでは：" + x.state, skip:"", canLater:false})} : {}),
+            from: since, start: firstMonday(y),
             next: next ? next.key : "", file:"週案 2026（高木北）"};
   };
   const DATA = {
@@ -106,7 +109,9 @@ await p.addInitScript(() => {
         {code:"kokugo", name:"国語", short:"国", count:true},
         {code:"sansu",  name:"算数", short:"算", count:true},
         {code:"rika",   name:"理科", short:"理", count:true},
-        {code:"gyoji",  name:"行事", short:"",   count:false}
+        {code:"gyoji",  name:"行事", short:"",   count:false},
+        /* 本番の前からのシートと同じ形。1文字が空・数えない */
+        {code:"tosho",  name:"図書", short:"",   count:false}
       ]
     },
     year: {
@@ -436,7 +441,7 @@ await p.addInitScript(() => {
       apiExportWeek(y, m, titles, cols, slots, name){
         call("apiExportWeek", [y, m, titles, cols, slots, name]);
         setTimeout(() => okFn({file:"たんぽぽ時間割", sheet:name, cols:3, staff:0,
-          rows:81, days:5, wrote:60, empty:30, colW:50,
+          rows:81, days:5, wrote:60, empty:30, colW:50, ms:{open:900, build:4200, mark:600},
           backup:name + "（前の 1116-0900）", list:["5-1","5-2","5-2"]}), 0);
       },
       apiReadPaste(){
@@ -490,7 +495,7 @@ console.log("\n■ シートの値がコードの既定に勝つ");
 ok("時程はシートの5行になる", await p.evaluate(() => SLOTS.length) === 5,
    await p.evaluate(() => SLOTS.map(s => s.id)));
 ok("時刻もシートのもの", await p.evaluate(() => SLOT_BY_ID.p1.time) === "8:40〜9:25");
-ok("教科はシートの4つ", await p.evaluate(() => SUBJECTS.length) === 4);
+ok("教科はシートの5つ", await p.evaluate(() => SUBJECTS.length) === 5);
 ok("用紙・余白・倍率もシートのもの",
    await p.evaluate(() => db.settings.paper + "/" + db.settings.margin + "/" + db.settings.k)
      === "A4/12/0.95",
@@ -921,6 +926,9 @@ await p.locator("#tpGo").click(); await p.waitForTimeout(300);
 await p.locator("#tpYes").click(); await p.waitForTimeout(900);
 const tp = await lastCall("apiExportWeek");
 ok("apiExportWeek を呼ぶ", !!tp, await calls());
+ok("かかった時間の内わけが「管理・システム」に出る", await p.evaluate(() => {
+  openAdminDlg(); const t = $("sysTbl").innerText; $("adminDlg").close();
+  return /たんぽぽの書き出し（最後の1回）/.test(t) && /開いて読む 0\.9 秒／シートを作る 4\.2 秒／出した印 0\.6 秒/.test(t); }));
 ok("出す前に、書いたぶんを先に送る",
    (await calls()).indexOf("apiWriteCells") <
    (await calls()).indexOf("apiExportWeek")
@@ -1729,6 +1737,25 @@ await p.evaluate(() => { window.__nySince = 2100; pollNewYear(); });
 await p.waitForTimeout(400);
 ok("使い始める前の年度には、未了でも知らせを出さない",
    await p.locator("#navNewYear").isHidden() === true);
+/* **今の年度が済んだ扱いなら、3月を待たずに次の年度から始められる** */
+await p.evaluate(() => { window.__nySince = 2027; pollNewYear(); }); await p.waitForTimeout(400);
+await p.evaluate(() => openNewYearDlg()); await p.waitForTimeout(500);
+const nyr = () => p.evaluate(() => ({y: $("nyYear").value, ys: [...$("nyYear").options].map(o => o.value).join(), dis: $("nyYear").disabled,
+  stat: $("nyStat").textContent, st: [...document.querySelectorAll("#nySteps span")].map(e => e.textContent).join(), wk: wkKey(),
+  hint: $("nyHint").textContent, go: [...document.querySelectorAll("#nyDlg .btn.go")].map(e => e.textContent).join()}));
+let yr = await nyr();
+ok("2026年度が済んだ扱いなら、2027年度の準備から開く", yr.y === "2027" && yr.ys === "2027,2026" && !yr.dis && yr.wk === "2027-04-05"
+   && (await lastCall("apiYearSetup")).args[0] === 2027 && /残り/.test(yr.stat), yr);
+ok("管理の画面にも、次の年度を始められると出る", /2026年度は済んだ扱い。2027年度/.test(yr.hint), yr.hint);
+await p.locator("#nyYear").selectOption("2026"); await p.waitForTimeout(500);
+yr = await nyr();
+ok("2026年度を選ぶと、全部の段が済み", yr.y === "2026" && yr.st === "済み,済み,済み,済み,済み" && /済んだ扱い/.test(yr.stat), yr);
+await p.locator("#nyDlg .dlgx").click(); await p.waitForTimeout(400);
+/* 立ち上がりの問い合わせが届いていなくても、開いて読めば選べるようになる */
+await p.evaluate(() => { nyFrom = 0; openNewYearDlg(); }); await p.waitForTimeout(500);
+yr = await nyr();
+ok("問い合わせが届いていなくても、開けば次の年度を選べる", yr.y === "2026" && yr.ys === "2027,2026" && !yr.dis, yr);
+await p.locator("#nyDlg .dlgx").click(); await p.waitForTimeout(400);
 await p.evaluate(() => { window.__nySince = 0; pollNewYear(); });
 await p.waitForTimeout(400);
 ok("未了のあいだは、左メニューに出る",
@@ -1751,6 +1778,16 @@ let n0 = await ny();
 ok("入口は5つとも出ていて、状態が付いている", n0.st.join("／") === "済み／残り 2／済み／残り 1／残り 1", n0.st);
 ok("残りのある最初の段が開いている", n0.cur === 2 && n0.it === 2, n0);
 ok("強い塗りは、次の一手の1つだけ", n0.go.join() === "クラス・専科を開く", n0.go);
+/* 待ちの項目が2つ並んでも重ならない（前は「処理中」のかぶせと同じ見た目が当たり、中央で重なった） */
+const lap = await p.evaluate(() => {
+  const st = nySt, sg = nyStage;
+  nySt = {...st, items: st.items.map(x => x.stage === "events" ? {...x, level:"wait", state:"3/1から", detail:"今年度と同じ所を使う"} : x)};
+  nyStage = "events"; nyPaint();
+  const r = [...document.querySelectorAll(".nyit")].map(e => e.getBoundingClientRect());
+  nySt = st; nyStage = sg; nyPaint();
+  return r.map(x => [x.top, x.bottom, x.width].map(Math.round));
+});
+ok("待ちの項目は、上から順に並んで重ならない", lap.length === 2 && lap[1][0] >= lap[0][1] && lap[0][2] === lap[1][2], lap);
 ok("年度は今日の日付で決めて、サーバへ渡す", await (async () => {
      const a = (await lastCall("apiYearSetup")).args;
      return a[0] === 2026 && /^2026-\d\d-\d\d$/.test(a[1]); })() === true, await lastCall("apiYearSetup"));
@@ -2363,8 +2400,39 @@ ok("題名は1文字で出る", await p.evaluate(() =>
    await p.evaluate(() =>
      (document.querySelector('#gvPaper .gcell[data-cls="5-1"][data-d="0"][data-s="p1"] .t') || {}).textContent));
 ok("1文字の無い教科は、紙の字の1文字目に落ちる",
-   await p.evaluate(() => shortOf("tosho", "図書")) === "図",
-   await p.evaluate(() => shortOf("tosho", "図書")));
+   await p.evaluate(() => shortOf("gyoji", "行事")) === "行",
+   await p.evaluate(() => shortOf("gyoji", "行事")));
+/* **図書は、教科シートの1文字が空でも「と」。数えるのは国語。**
+   画面の既定は「と」なのに、シートから読んだ本番だけ空・数えない、になっていた。
+   ここは本番と同じく、サーバの返しで教科が入れ替わったあとの状態 */
+const tosho = await p.evaluate(() => {
+  const S = SUBJECTS, k = monday, o = {}, c = {title:"図書", subject:"tosho"};
+  const as = (short, count) => setSubjects(S.map(s => { const {countAs, ...x} = s;
+    return x.code === "tosho" ? {...x, short, count} : x; }));
+  const see = () => [tallyCharOf(c), (countSub(c) || {}).name, (countSub({title:"図書", short:"と"}) || {}).name,
+                     tallyHeadSubs().includes("と")].join();
+  as("", false);  o.blank = see();
+  as("と", false); o.typed = see();
+  as("", true);   o.own = see();
+  as("", false);
+  /* 月の数え・コピー・ひな形 */
+  const cls = classesOfGrade("5")[0], w = week(), h = w.home[cls] || (w.home[cls] = {}), old = h["1|p2"];
+  const m = new Date(addDays(monday, 1).getFullYear(), addDays(monday, 1).getMonth(), 1);
+  const v = view; view = {kind:"class", cls};
+  h["1|p2"] = {title:"行事", note:"", subject:"gyoji", at:Date.now()}; const n0 = tallyClassMonth(cls, m)["国"] || 0;
+  h["1|p2"] = {title:"図書", note:"", subject:"tosho", at:Date.now()};    const n1 = tallyClassMonth(cls, m);
+  o.month = [Math.round(((n1["国"] || 0) - n0) * 3) / 3, n1["と"] || 0].join();
+  const col = db.settings.tally.cols.p2, row = impTallyCols().block + impTallyRow();
+  const tpl = impTallyTemplate(); o.tpl = tpl[row][col];
+  o.back = impTallyRead(tpl).rows.filter(r => r.cls === cls && r.d === 1 && r.slot === "p2").length;
+  if(old) h["1|p2"] = old; else delete h["1|p2"];
+  view = v; monday = k; setSubjects(S);
+  return o;
+});
+ok("図書は、シートの1文字が空でも「と」で、国語に数える", tosho.blank === "と,国語,国語,false" && tosho.typed === tosho.blank, tosho);
+ok("シートで数えるにした学校では、「と」を1つの教科として数える", tosho.own === "と,図書,図書,true", tosho);
+ok("月の時数は、図書1コマで国語が1増える", tosho.month === "1,0", tosho);
+ok("取り込みのひな形は「と」を書き、そのまま貼り戻しても図書のまま", tosho.tpl === "と" && tosho.back === 0, tosho);
 /* **幅と高さの両方を見て、当たるまで広げる。**
    前は 26px/コマ を上限にしていたので、画面が広いほど右に余白が残り、
    字はいつまでも小さいままだった。いまは、どちらかの向きが埋まる */
@@ -2396,6 +2464,12 @@ ok("3つの字を並べて出す", await p.evaluate(() =>
    && !!$("subRows").querySelector("[data-f=name]")
    && !!$("subRows").querySelector("[data-f=short]")
    && !!$("subRows").querySelector("[data-f=tp]")) === true);
+ok("図書の1文字は空にできず、「と」に戻って理由が出る", await p.evaluate(() => {
+  const i = $("subRows").querySelector(".subrow[data-code=tosho] [data-f=short]");
+  i.value = ""; saveSubTable();
+  const a = (window.__calls.filter(c => c.name === "apiWriteSubjects").pop() || {}).args;
+  return i.value === "と" && a[0].find(x => x.code === "tosho").short === "と" && /図書の1文字は空にできない/.test($("subStat").textContent);
+}));
 ok("コードは出さない（行の身元なので触らせない）", await p.evaluate(() =>
    !$("subRows").querySelector("[data-f=code]")) === true);
 await p.evaluate(() => {
