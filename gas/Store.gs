@@ -1751,7 +1751,8 @@ const Store = (function(){
      行が1つも無いあいだは、今までどおり「設定」の たんぽぽファイルID を
      1本の出す先として返す。**版を上げただけの学校が、貼った瞬間に
      出せなくなるのを避ける。** 画面から1本でも足せば、そちらが正本になる。 */
-  function tpTargets(){
+  /* cfg ＝ もう読んである設定。渡せば読み直さない */
+  function tpTargets(cfg){
     const rows = Sheets.readAllSoft("たんぽぽ出力先").rows;
     const out = [];
     for(const r of rows){
@@ -1769,7 +1770,7 @@ const Store = (function(){
       }
       return out;
     }
-    const legacy = String(readConfig()["たんぽぽファイルID"] || "").trim();
+    const legacy = String((cfg || readConfig())["たんぽぽファイルID"] || "").trim();
     return legacy ? [{name: "たんぽぽ時間割", url: legacy, def: true, legacy: true}] : [];
   }
   /* 出す先を丸ごと書き替える。**1行ずつ足さない。**
@@ -1824,7 +1825,7 @@ const Store = (function(){
   function tpOpen(url){
     const cfg = readConfig();
     let want = String(url || "").trim(), label = "たんぽぽ出力先のURL", where = "";
-    const targets = tpTargets();
+    const targets = tpTargets(cfg);
     if(!want){
       const def = targets.filter(function(x){ return x.def; })[0] || targets[0];
       if(!def) throw new Error("たんぽぽ時間割の出す先が1つもありません。"
@@ -1934,20 +1935,26 @@ const Store = (function(){
   /* 国語・算数の直下の担当者に、「教師わりあて」の**同じ場所**を見る式を置く。
      1マスずつ置くと、児童の数 × 10コマほどの往復になる（書き出しでいちばん遅かった所）。
      「同じ場所」は R[0]C[0] と書けばどのマスでも同じ式なので、1回で置ける。
-     **置けたかを1マスだけ見て、違っていれば1マスずつ置き直す。**
-     速くするために、担当者の欄が壊れたシートを配らない */
+     **置けたかは、全部書き終えてから tpCheckRefs_ が見る。** 途中で読むと、
+     そこまでの書きぶんを全部反映し終えるまで待つことになる */
+  const TP_REF = function(a){ return '=IF(LEFT(' + a + ',1)="交","た"&MID(' + a + ',2,999),' + a + '&"")'; };
+  const tpAt_ = function(rc){ return colLetter_(rc[1]) + rc[0]; };
   function tpTeacherRefs_(nw, cells){
     if(!cells.length) return;
-    const f = function(a){ return '=IF(LEFT(' + a + ',1)="交","た"&MID(' + a + ',2,999),' + a + '&"")'; };
-    const at = function(rc){ return colLetter_(rc[1]) + rc[0]; };
+    try{ nw.getRangeList(cells.map(tpAt_)).setFormulaR1C1(TP_REF("'教師わりあて'!R[0]C[0]")); }
+    catch(e){ Logger.log("担当者の式をまとめて置けなかった: " + ((e && e.message) || e)); }
+  }
+  /* 1マスだけ見て、違っていれば1マスずつ置き直す。
+     速くするために、担当者の欄が壊れたシートを配らない */
+  function tpCheckRefs_(nw, cells){
+    if(!cells.length) return;
     const bare = function(s){ return String(s).replace(/['$\s]/g, ""); };
+    const last = cells[cells.length - 1];
     try{
-      nw.getRangeList(cells.map(at)).setFormulaR1C1(f("'教師わりあて'!R[0]C[0]"));
-      const last = cells[cells.length - 1];
-      if(bare(nw.getRange(last[0], last[1]).getFormula()) === bare(f("'教師わりあて'!" + at(last)))) return;
-    }catch(e){ Logger.log("担当者の式をまとめて置けなかった: " + ((e && e.message) || e)); }
+      if(bare(nw.getRange(last[0], last[1]).getFormula()) === bare(TP_REF("'教師わりあて'!" + tpAt_(last)))) return;
+    }catch(e){ Logger.log("担当者の式を確かめられなかった: " + ((e && e.message) || e)); }
     for(const rc of cells)
-      nw.getRange(rc[0], rc[1], 1, 1).setFormulas([[f("'教師わりあて'!" + at(rc))]]);
+      nw.getRange(rc[0], rc[1], 1, 1).setFormulas([[TP_REF("'教師わりあて'!" + tpAt_(rc))]]);
   }
 
   /* titles = {クラス: {"0": {p1:"国語", …}, …}}（0〜4 は月〜金）
@@ -2112,12 +2119,16 @@ const Store = (function(){
          ・授業名そのものが 国語・算数・自立 で始まる（Sheets.TANPOPO_OWN）
        2つめは、担当者・場所を直す前でも自分の持ちコマが白く出るようにするため。
        **前方一致にする。** 「含むか」で見ると「外国語」が「国語」を含む。 */
-    const rules = [];
+    const rules = [], right = colLetter_(width);
+    /* 授業名の30行の範囲は、1回でまとめて取る */
+    const rngs = nw.getRangeList([].concat.apply([], tops.map(function(top){
+      return TP_TITLE_OFF.map(function(off){ return "B" + (top + off) + ":" + right + (top + off); });
+    }))).getRanges();
     for(let d = 0; d < 5; d++){
       const top = 2 + d * TP_BUILD_ROWS;
-      for(const off of TP_TITLE_OFF){
-        const r = top + off;
-        const rng = nw.getRange(r, 2, 1, width - 1);
+      for(let i = 0; i < TP_TITLE_OFF.length; i++){
+        const r = top + TP_TITLE_OFF[i];
+        const rng = rngs[d * TP_TITLE_OFF.length + i];
         for(let c = 1; c < width; c++) bg[r - 1][c] = isEven[c] ? F.evenImported : F.imported;
         const own = Sheets.TANPOPO_OWN.map(function(w){
           return 'LEFT(B' + r + ',' + w.length + ')="' + w + '"';
@@ -2129,7 +2140,6 @@ const Store = (function(){
       for(const off of [5, 10, 11]) bg[top + off - 1].fill("#EFEFEF");
     }
     nw.getRange(1, 1, rows.length, width).setBackgrounds(bg);
-    const right = colLetter_(width);
     nw.getRangeList(tops.map(function(r){ return "A" + r + ":" + right + r; })).setFontWeight("bold");
 
     /* 組の境目に太い縦罫線。**色に頼らない手がかり。**
@@ -2144,6 +2154,7 @@ const Store = (function(){
                    SpreadsheetApp.BorderStyle.SOLID_THICK);
 
     nw.setConditionalFormatRules(rules);
+    tpCheckRefs_(nw, refCells);
     SpreadsheetApp.flush();
     const t2 = Date.now();
     /* **シートはもう出来ている。** ここから先（提出の記録づけ・読み直し）が

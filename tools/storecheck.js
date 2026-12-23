@@ -172,7 +172,7 @@ function fakeSheetOn_(grid0, name){
       const each = k => (...a) => { for(const x of rs) x[k](...a); return me; };
       const me = {setFontWeight: each("setFontWeight"), setNumberFormat: each("setNumberFormat"),
                   setBorder: each("setBorder"), setBackground: each("setBackground"),
-                  setFormulaR1C1: each("setFormulaR1C1")};
+                  setFormulaR1C1: each("setFormulaR1C1"), getRanges: () => rs};
       return counted_(me, "tp");
     },
     getRange(r, c, nr, nc){
@@ -181,6 +181,7 @@ function fakeSheetOn_(grid0, name){
       const mark = (bag, f) => { for(let i = 0; i < nr; i++) for(let j = 0; j < nc; j++)
         bag[name + "/" + (r + i) + "," + (c + j)] = f(i, j); };
       return counted_({
+        at_: [r, c, nr, nc].join("/"),
         /* 同じ場所への参照 R[0]C[0] だけを使う */
         setFormulaR1C1(f){
           if(CALLS.badR1C1) f = "=#ERROR!";          /* 本番で式が読まれなかった形を作る */
@@ -302,7 +303,7 @@ const sandbox = {
       const got = {formula:"", bg:""};
       const r = {whenFormulaSatisfied(f){ got.formula = f; return r; },
                  setBackground(c){ got.bg = c; return r; },
-                 setRanges(){ CALLS.tp++; return r; },
+                 setRanges(v){ got.at = v.map(x => x.at_).join(); return r; },
                  build(){ CFRULES.push(got); return got; }};
       return r;
     },
@@ -2127,7 +2128,9 @@ console.log("\n■ たんぽぽ時間割は、まとめて書く（人数で往�
     return {r, tp:CALLS.tp, own:CALLS.own};
   };
   const few = run(3, undefined, "2027-01-18"), many = run(18, undefined, "2027-01-25");
-  ok("児童が3人でも18人でも、たんぽぽのファイルへの呼び出しはほぼ同じ", many.tp - few.tp <= 5 && many.tp < 130, [few.tp, many.tp]);
+  ok("児童が3人でも18人でも、たんぽぽのファイルへの呼び出しはほぼ同じ", many.tp - few.tp <= 5 && many.tp < 60, [few.tp, many.tp]);
+  ok("条件付き書式は、授業名の30行に1行ずつ当たる", CFRULES.slice(-30).map(x => x.at).join() ===
+     [0,1,2,3,4].flatMap(d => [1,3,6,8,12,14].map(o => [2 + d * 16 + o, 2, 1, many.r.cols + many.r.staff].join("/"))).join(), CFRULES.slice(-30).map(x => x.at));
   const at = (bag, sh, r, c) => bag[sh + "/" + r + "," + c];
   const N = many.r.sheet;
   ok("担当者の式は、それぞれ同じ場所を見る", /'教師わりあて'!B4,1/.test(at(FORMS, N, 4, 2)) && /'教師わりあて'!S79,1|'教師わりあて'!S81,1/.test(at(FORMS, N, 81, 19)),

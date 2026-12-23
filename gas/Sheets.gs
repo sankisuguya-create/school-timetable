@@ -707,6 +707,10 @@ const Sheets = (function(){
     if(!sh) throw new Error("シートが無い: " + name + "（setupSheets を実行する）");
     const w = Math.max(1, sh.getLastColumn());
     const row = sh.getRange(1, 1, 1, w).getValues()[0];
+    return {sh, at: headAt_(name, row), width: w};
+  }
+  /* 見出しの行 → {見出し: 位置}。要る列が無ければ止める */
+  function headAt_(name, row){
     const at = {};
     /* **同じ見出しが2列あれば、前のほうを読む。** あとから足した列と
        同じ見出しの列を学校が足していると、後ろの列が本物を追い越す ──
@@ -717,7 +721,7 @@ const Sheets = (function(){
     for(const c of SPEC[name].cols)
       if(!(c in at) && opt.indexOf(c) < 0)
         throw new Error(name + " シートに「" + c + "」の列が無い");
-    return {sh, at, width: w};
+    return at;
   }
 
   /* 表を丸ごと読んで、行オブジェクトの配列にする。
@@ -752,7 +756,7 @@ const Sheets = (function(){
 
   /* **読むだけの呼び出しの中では、同じシートを二度読まない。**
      起動は「時程」を2回（readSlots・readBase）、週の読みは「たんぽぽ状態」を
-     何度も読んでいた。1回の readAll は見出し・行数・本体で約5往復かかる。
+     何度も読んでいた。1回の readAll は軽くした（1往復）が、読まないのがいちばん速い。
      withMemo で包んだあいだだけ覚え、終われば捨てる（実行をまたいで持たない
      ので、古いものを返すことはない）。**書く呼び出しは包まない。**
      書いたあとに覚えた古い行を読むと、書いたはずの行が見えなくなる。
@@ -774,11 +778,12 @@ const Sheets = (function(){
   }
 
   function readAll_(name){
-    const {sh, at} = head(name);
-    const last = sh.getLastRow();
-    if(last < 2) return {rows: [], at};
-    const w = Math.max(1, sh.getLastColumn());
-    const v = sh.getRange(2, 1, last - 1, w).getValues();
+    /* **見出しと中身を1回で読む。** 前は 列数→見出し→行数→列数→中身 と
+       1枚につき5回待っていた。起動も週の読みも書き出しも、ここを何枚ぶんも通る */
+    const sh = sheet(name);
+    if(!sh) throw new Error("シートが無い: " + name + "（setupSheets を実行する）");
+    const v = sh.getDataRange().getValues();
+    const at = headAt_(name, v.shift());
     const rows = [], fix = CLASS_COLS[name] || [];
     for(let i = 0; i < v.length; i++){
       const o = {__row: i + 2};
