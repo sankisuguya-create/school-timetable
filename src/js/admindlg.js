@@ -99,6 +99,10 @@ function openAdminDlg(){
   }else if(b.gas){
     rows.push(["保存の時間", "まだ1回も保存していない"]);
   }
+  const x = b.tpTime, sec = v => ((+v || 0) / 1000).toFixed(1) + " 秒";
+  if(x) rows.push(["たんぽぽの書き出し（最後の1回）",
+    sec(x.round) + (x.build === undefined ? "" : "　内わけ：開いて読む " + sec(x.open)
+      + "／シートを作る " + sec(x.build) + "／出した印 " + sec(x.mark))]);
   $("sysTbl").innerHTML = rows
     .map(r => "<tr><th>" + r[0] + "</th><td>" + escText(String(r[1])) + "</td></tr>").join("");
   $("sysLine").textContent =

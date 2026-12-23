@@ -477,6 +477,7 @@ const Backend = (function(){
      溜め込まない（大きな監査ログは作らない。作れば作ったで誰も見ない）。 */
   const TIMES = 20;
   const times = [];
+  let tpTime = null;       /* たんぽぽ時間割の書き出しにかかった時間（最後の1回） */
   function noteTime(res, roundMs){
     if(!res) return;
     times.push({ms: +res.ms || 0, wait: +res.waitMs || 0, round: roundMs,
@@ -496,7 +497,7 @@ const Backend = (function(){
   }
   const info = () => ({me: bootInfo.me, file: bootInfo.file, gas: !!onGas,
                       isAdmin: !!bootInfo.isAdmin,
-                      archived: bootInfo.archived || {}, times: saveTimes()});
+                      archived: bootInfo.archived || {}, times: saveTimes(), tpTime: tpTime});
   /* その年度は退避ずみか。**退避ずみの年度に、何も言わずに紙を出さない。**
      週案の行はもう本体に無いので、基本時間割だけの紙が出る。
      それを黙って出すと「週案が全部消えた」と言われる。 */
@@ -1045,9 +1046,11 @@ const Backend = (function(){
 
   function exportWeek(titles, cols, slots, name, url, ok, ng){
     if(!onGas) return ng("手元ではたんぽぽ時間割につながっていない");
-    const w = week(), year = fy(), mon = wkKey();
+    const w = week(), year = fy(), mon = wkKey(), t0 = Date.now();
     google.script.run
-      .withSuccessHandler(r => { if(r.submits) w.tpSub = r.submits; save(); ok(r); })
+      .withSuccessHandler(r => {
+        tpTime = Object.assign({round: Date.now() - t0}, r.ms || {});
+        if(r.submits) w.tpSub = r.submits; save(); ok(r); })
       .withFailureHandler(e => ng(String((e && e.message) || "書き込めなかった")))
       .apiExportWeek(year, mon, titles, cols, slots, name, url || "", w.tpSub || {});
   }

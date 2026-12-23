@@ -441,7 +441,7 @@ await p.addInitScript(() => {
       apiExportWeek(y, m, titles, cols, slots, name){
         call("apiExportWeek", [y, m, titles, cols, slots, name]);
         setTimeout(() => okFn({file:"たんぽぽ時間割", sheet:name, cols:3, staff:0,
-          rows:81, days:5, wrote:60, empty:30, colW:50,
+          rows:81, days:5, wrote:60, empty:30, colW:50, ms:{open:900, build:4200, mark:600},
           backup:name + "（前の 1116-0900）", list:["5-1","5-2","5-2"]}), 0);
       },
       apiReadPaste(){
@@ -926,6 +926,9 @@ await p.locator("#tpGo").click(); await p.waitForTimeout(300);
 await p.locator("#tpYes").click(); await p.waitForTimeout(900);
 const tp = await lastCall("apiExportWeek");
 ok("apiExportWeek を呼ぶ", !!tp, await calls());
+ok("かかった時間の内わけが「管理・システム」に出る", await p.evaluate(() => {
+  openAdminDlg(); const t = $("sysTbl").innerText; $("adminDlg").close();
+  return /たんぽぽの書き出し（最後の1回）/.test(t) && /開いて読む 0\.9 秒／シートを作る 4\.2 秒／出した印 0\.6 秒/.test(t); }));
 ok("出す前に、書いたぶんを先に送る",
    (await calls()).indexOf("apiWriteCells") <
    (await calls()).indexOf("apiExportWeek")

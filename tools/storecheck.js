@@ -54,7 +54,8 @@ function limited(grid){
   if(!grid.max) grid.max = {rows: NEW_ROWS, cols: NEW_COLS};
   return grid;
 }
-function fakeSheet(name){
+function fakeSheet(name){ return typeof CALLS === "undefined" ? fakeSheet_(name) : counted_(fakeSheet_(name), "own"); }
+function fakeSheet_(name){
   const grid = limited(SHEETS[name]);
   return {
     /* 本物と同じ。**足りない行・列は勝手に増えない。** insertRows/Columns で増やす */
@@ -76,7 +77,7 @@ function fakeSheet(name){
     getRange(r, c, nr, nc){
       nr = nr || 1; nc = nc || 1;
       ensure(grid, r + nr - 1, c + nc - 1);
-      return {
+      return counted_({
         getValues(){
           const out = [];
           for(let i = 0; i < nr; i++) out.push(grid[r - 1 + i].slice(c - 1, c - 1 + nc));
@@ -104,7 +105,7 @@ function fakeSheet(name){
           return this;
         },
         getNumberFormat(){ return FORMATS[name + "/" + c] || "General"; }
-      };
+      }, "own");
     },
     setFrozenRows(){},
     getDataRange(){
@@ -126,7 +127,22 @@ function tpSheet(name){
 const WIDTHS = {};
 /* 入れた式（'シート名/行,列' → '=...'）。参照で出したかを検査で見る */
 const FORMS = {};
-function fakeSheetOn(grid0, name){
+/* **見た目も覚える**（'シート名/行,列' → 地の色・太字・左の罫線）。
+   まとめて塗る形に変えても、出来る紙が1セルも変わらないことを見る */
+const LOOK = {bg:{}, bold:{}, edge:{}};
+/* たんぽぽのファイルへの呼び出しの数。**本番の待ち時間はほぼこの数で決まる** */
+const CALLS = {tp:0, own:0, in:false};      /* in ＝ まとめて1回の中身。数えない */
+const counted_ = (o, key) => new Proxy(o, {get(t, k){
+  const v = t[k];
+  return typeof v === "function" ? (...a) => {
+    if(CALLS.in) return v.apply(t, a);
+    CALLS[key]++; CALLS.in = true;
+    try{ return v.apply(t, a); } finally{ CALLS.in = false; }
+  } : v;
+}});
+const fakeSheetOn = (grid0, name) => counted_(fakeSheetOn_(grid0, name), "tp");
+const colNo_ = s => s.split("").reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0);
+function fakeSheetOn_(grid0, name){
   const grid = limited(grid0);
   const s0 = {
     setColumnWidth(c, w){ WIDTHS[name + "/" + c] = w; return s0; },
@@ -145,10 +161,37 @@ function fakeSheetOn(grid0, name){
     getLastColumn(){ let last = 0;
       for(const row of grid) row.forEach((v, i) => { if(v !== "" && v != null) last = Math.max(last, i + 1); });
       return last; },
+    /* 飛び飛びの範囲をまとめて扱う形。**A1の字で受ける**（本物と同じ） */
+    getRangeList(list){
+      const rs = list.map(a => {
+        const m = String(a).match(/^([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/);
+        if(!m) throw new Error("範囲が読めない: " + a);
+        const c = colNo_(m[1]), r = +m[2];
+        return s0.getRange(r, c, m[4] ? +m[4] - r + 1 : 1, m[3] ? colNo_(m[3]) - c + 1 : 1);
+      });
+      const each = k => (...a) => { for(const x of rs) x[k](...a); return me; };
+      const me = {setFontWeight: each("setFontWeight"), setNumberFormat: each("setNumberFormat"),
+                  setBorder: each("setBorder"), setBackground: each("setBackground"),
+                  setFormulaR1C1: each("setFormulaR1C1")};
+      return counted_(me, "tp");
+    },
     getRange(r, c, nr, nc){
       nr = nr || 1; nc = nc || 1;
       ensure(grid, r + nr - 1, c + nc - 1);
-      return {
+      const mark = (bag, f) => { for(let i = 0; i < nr; i++) for(let j = 0; j < nc; j++)
+        bag[name + "/" + (r + i) + "," + (c + j)] = f(i, j); };
+      return counted_({
+        /* 同じ場所への参照 R[0]C[0] だけを使う */
+        setFormulaR1C1(f){
+          if(CALLS.badR1C1) f = "=#ERROR!";          /* 本番で式が読まれなかった形を作る */
+          for(let i = 0; i < nr; i++) for(let j = 0; j < nc; j++){
+            let n = c + j, L = "";
+            while(n > 0){ const m = (n - 1) % 26; L = String.fromCharCode(65 + m) + L; n = (n - 1 - m) / 26; }
+            s0.getRange(r + i, c + j).setFormulas([[String(f).replace(/R\[0\]C\[0\]/g, L + (r + i))]]);
+          }
+          return this; },
+        getFormula(){ return FORMS[name + "/" + r + "," + c] || ""; },
+        setBackgrounds(v){ rect_(v, nr, nc); mark(LOOK.bg, (i, j) => v[i][j]); return this; },
         getValues(){ const out = [];
           for(let i = 0; i < nr; i++) out.push(grid[r - 1 + i].slice(c - 1, c - 1 + nc));
           return out; },
@@ -159,7 +202,7 @@ function fakeSheetOn(grid0, name){
           return this; },
         setValue(v){ grid[r - 1][c - 1] = v; return this; },
         clearContent(){ return this; },
-        setFontWeight(){ return this; },
+        setFontWeight(w){ mark(LOOK.bold, () => w); return this; },
         /* **書式を実際に覚える。** 覚えない偽物にしていると、
            「交流級の列を書式なしテキストにした」ことを検査できない */
         setNumberFormat(f){
@@ -192,9 +235,9 @@ function fakeSheetOn(grid0, name){
             grid[r - 1 + i][c - 1 + j] = val;
           }
           return this; },
-        setBorder(){ return this; },
-        setBackground(){ return this; }
-      };
+        setBorder(...a){ mark(LOOK.edge, () => a.join()); return this; },
+        setBackground(v){ mark(LOOK.bg, () => v); return this; }
+      }, "tp");
     },
     setConditionalFormatRules(){},
     setFrozenRows(){}, setFrozenColumns(){},
@@ -259,7 +302,7 @@ const sandbox = {
       const got = {formula:"", bg:""};
       const r = {whenFormulaSatisfied(f){ got.formula = f; return r; },
                  setBackground(c){ got.bg = c; return r; },
-                 setRanges(){ return r; },
+                 setRanges(){ CALLS.tp++; return r; },
                  build(){ CFRULES.push(got); return got; }};
       return r;
     },
@@ -2066,6 +2109,53 @@ console.log("\n■ 新年度の準備は、5つの段で返す");
   ok("機械が見て分かるものは、人が押して済みにできない", why.indexOf("記録できない") >= 0, why);
   for(const n in SHEETS) if(!(n in keep)) delete SHEETS[n];
   for(const n in keep){ SHEETS[n].length = 0; for(const r of keep[n]) SHEETS[n].push(r); }
+})();
+
+console.log("\n■ たんぽぽ時間割は、まとめて書く（人数で往復を増やさない）");
+(function(){
+  const S = TPFILE.sheets, asg = S["教師わりあて"], order = TPFILE.order;
+  TPFILE.sheets = {"教師わりあて": []}; TPFILE.order = null;
+  const src = tpSheet("教師わりあて");
+  for(let r = 1; r <= 81; r++) for(let c = 2; c <= 21; c++) src.getRange(r, c).setValue((c % 2 ? "交:" : "た:") + r + "_" + c);
+  const all = ["1-1","1-2","2-1","3-1","4-1","5-1","5-2","6-1"], mon = "2027-02-08";
+  const run = (n, sub, m) => {
+    const cl = all.slice(0, Math.min(n, all.length)), t = {}, cols = [];
+    for(const c of cl){ t[c] = {}; for(let d = 0; d < 5; d++) t[c][d] = {p1:"国語", p2:"算数", p3:"理科", p4:"国語", p5:"外国語", p6:"算数"}; }
+    for(let i = 0; i < n; i++) cols.push({cls:cl[i % cl.length], group:1 + i % 3});
+    CALLS.tp = CALLS.own = 0;
+    const r = ev(`Store.exportWeek(2026, "${m || mon}", ${JSON.stringify(t)}, ${JSON.stringify(cols)}, ${JSON.stringify(SLOT6)}, "", "${TPID}", ${JSON.stringify(sub)})`);
+    return {r, tp:CALLS.tp, own:CALLS.own};
+  };
+  const few = run(3, undefined, "2027-01-18"), many = run(18, undefined, "2027-01-25");
+  ok("児童が3人でも18人でも、たんぽぽのファイルへの呼び出しはほぼ同じ", many.tp - few.tp <= 5 && many.tp < 130, [few.tp, many.tp]);
+  const at = (bag, sh, r, c) => bag[sh + "/" + r + "," + c];
+  const N = many.r.sheet;
+  ok("担当者の式は、それぞれ同じ場所を見る", /'教師わりあて'!B4,1/.test(at(FORMS, N, 4, 2)) && /'教師わりあて'!S79,1|'教師わりあて'!S81,1/.test(at(FORMS, N, 81, 19)),
+     [at(FORMS, N, 4, 2), at(FORMS, N, 81, 19)]);
+  ok("交は、たに読み替わる", TPFILE.sheets[N][3][2] === "た:4_3" && TPFILE.sheets[N][3][1] === "た:4_2", TPFILE.sheets[N][3].slice(0, 4));
+  /* 3列目＝1組、偶数組は group 2（tpColumns_ が組の順に並べる → 8〜13列） */
+  ok("地の色は、授業名・偶数組・休みの行で塗り分ける",
+     [at(LOOK.bg, N, 3, 2), at(LOOK.bg, N, 4, 2), at(LOOK.bg, N, 3, 8), at(LOOK.bg, N, 4, 8), at(LOOK.bg, N, 7, 8), at(LOOK.bg, N, 7, 1), at(LOOK.bg, N, 1, 8)].join()
+     === ["#DCDCDC", null, "#C3D2E2", "#EDF2F8", "#EFEFEF", "#EFEFEF", "#EDF2F8"].join(),
+     [at(LOOK.bg, N, 3, 2), at(LOOK.bg, N, 4, 2), at(LOOK.bg, N, 3, 8), at(LOOK.bg, N, 4, 8), at(LOOK.bg, N, 7, 8), at(LOOK.bg, N, 7, 1)]);
+  ok("組の境目にだけ太い線を引く", !!at(LOOK.edge, N, 1, 8) && !!at(LOOK.edge, N, 81, 14) && !at(LOOK.edge, N, 1, 9), Object.keys(LOOK.edge).filter(k => k.startsWith(N + "/1,")));
+  /* **まとめて置けなかったら、1マスずつ置き直す。** 担当者の欄を壊したまま配らない */
+  CALLS.badR1C1 = true;
+  const slow = run(3, undefined, "2027-02-01"); CALLS.badR1C1 = false;
+  ok("式がまとめて置けない時は、1マスずつ置き直す",
+     Object.keys(FORMS).filter(k => k.startsWith(slow.r.sheet + "/")).every(k => FORMS[k].indexOf("ERROR") < 0)
+     && TPFILE.sheets[slow.r.sheet][3][2] === "た:4_3", TPFILE.sheets[slow.r.sheet][3].slice(0, 4));
+  /* 出した印。行のあるクラス（間に別のクラスの行を挟む）と、行の無いクラスが混ざる */
+  for(const c of ["1-1", "6-2", "1-2", "2-1"]) ev(`Store.tpSubmit(2026, "${mon}", "${c}", true)`);
+  const stRows = () => SHEETS["たんぽぽ状態"].filter(r => String(r[1]) === mon);
+  SHEETS["たんぽぽ状態"].filter(r => String(r[1]) === mon && r[2] === "2-1").forEach(r => r.fill(""));
+  const n0 = stRows().length, sub = ev(`Store.tpSubmits(2026, "${mon}")`), w = run(8, sub);
+  const now = ev(`Store.tpSubmits(2026, "${mon}")`);
+  ok("提出したクラス全部に、出した印が付く", ["1-1", "1-2", "2-1"].every(c => now[c].exports[TPID] === now[c].at), now);
+  ok("出していないクラスには付かず、行が無かったクラスは1行だけ増える", !now["6-2"].exports[TPID] && stRows().length === n0 + 1, stRows());
+  ok("返す提出の状態は、読み直したものと同じ", JSON.stringify(w.r.submits) === JSON.stringify(now), [w.r.submits, now]);
+  ok("かかった時間の内わけを返す", ["open", "build", "mark"].every(k => typeof w.r.ms[k] === "number"), w.r.ms);
+  TPFILE.sheets = S; TPFILE.order = order;
 })();
 
 console.log("\n■ たんぽぽへの提出は、担任が立てる印");
