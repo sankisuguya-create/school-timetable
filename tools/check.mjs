@@ -3544,6 +3544,62 @@ await p.evaluate(() => {
   $("impPlanDlg").close();
 });
 
+console.log("\n■ Gemini に丸投げする（gemini.js）");
+/* 頼み文は、そのときのクラス・教科・校時・学年から作る */
+const gm = await p.evaluate(() => {
+  const a = geminiBaseAsk(), e = geminiEventAsk();
+  return {cls: allClasses().every(c => a.indexOf(c) >= 0),
+          n: a.indexOf("ちょうど" + lessonSlots().length + "字") >= 0,
+          mark: a.indexOf("算＝算数") >= 0,
+          head: e.indexOf(IMP_EV_HEAD.join("　")) >= 0,
+          grades: e.indexOf(gradesAll().join("・")) >= 0,
+          onlyData: a.indexOf("説明・前置き") >= 0 && e.indexOf("説明・前置き") >= 0};
+});
+ok("固定時間割の頼み文に、今のクラス・校時の数・教科の字が入る", gm.cls && gm.n && gm.mark, gm);
+ok("行事計画の頼み文に、雛形の見出しと今の学年が入る", gm.head && gm.grades, gm);
+ok("どちらも「データだけ返す」と頼む", gm.onlyData, gm);
+
+const gb = await p.evaluate(() => {
+  const L = lessonSlots();
+  const okT = "```\n1-1\tA\t国算音国生./国体算生国./国道図図../算国体国学./体算と生音.\n"
+            + "1-1\tB\t国算音国生./国体算生国./国道図図../算国体国学./体算と生理.\n"
+            + "1-2\tA\t国国図図生./体国算生道./国音算国../算体生国学./国と体算音.\n```";
+  const a = parseGeminiBase(okT);
+  const badT = "1-1\tA\t国算音国生./国体算生？./国道図図../算国体国学./体算と生音\n";
+  const b = parseGeminiBase(badT);
+  return {order: a.order.join(), mon1: a.classes["1-1"].A[ck(0, L[0].id)].subject,
+          friB: a.classes["1-1"].B[ck(4, L[4].id)].subject,
+          none: a.classes["1-1"].A[ck(0, L[5].id)] === undefined,
+          copied: JSON.stringify(a.classes["1-2"].A) === JSON.stringify(a.classes["1-2"].B),
+          badNote: b.notes[0] || "", legacy: parseGeminiBase("月\t\t火\n1\t2\t3") === null};
+});
+ok("Gemini の返事（1行1クラス・1週）を読む。コードの枠の ``` は飛ばす",
+   gb.order === "1-1,1-2" && gb.mon1 === "kokugo" && gb.friB === "rika" && gb.none, gb);
+ok("片方の週しか無いクラスは、もう片方も同じにする", gb.copied, gb);
+ok("「？」と字数のずれは、クラス・週・曜日・校時を名指しする",
+   /1-1 のA週 火曜 5校時：Gemini が読めなかった/.test(gb.badNote)
+   && /1-1 のA週 金曜：5字ある（6字のはず）/.test(gb.badNote), gb.badNote);
+ok("学校の表の形なら、今までの読み方へ回す", gb.legacy, gb);
+
+const ge = await p.evaluate(() => {
+  const ex = geminiEventAsk().split("【例】（タブで区切る）\n")[1];
+  const r = impEvRead("```\n" + ex + "\n```");
+  return {n: r.rows.length, warn: r.warn};
+});
+ok("行事計画の頼み文の例は、そのまま取り込める（``` 付きでも）", ge.n === 4 && !ge.warn, ge);
+
+await p.evaluate(() => { openImpDlg(); setImpSrc("paste"); });
+await p.waitForTimeout(150);
+await p.locator("#impText").fill("1-1\tA\t国算音国生./国体算生国./国道図図../算国体国学./体算と生音.");
+await p.locator("#impRead").click();
+await p.waitForTimeout(150);
+ok("取り込みの窓で Gemini の返事を読むと、いつもの確かめる画面が出る",
+   await p.locator("#impGemini").isVisible()
+   && (await p.locator("#impStat").innerText()).indexOf("Gemini の返事") >= 0
+   && !(await p.locator("#impGo").isDisabled()),
+   await p.locator("#impStat").innerText());
+await p.evaluate(() => $("impDlg").close());
+
 await p.evaluate(() => setCenter("week"));
 await p.waitForTimeout(200);
 await shut();

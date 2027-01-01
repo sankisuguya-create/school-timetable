@@ -63,7 +63,9 @@ function impDate(v){
 
 /* 読む。戻すのは {rows, warn}。rows は [{dt, slot, to, title, note}] */
 function impEvRead(text){
-  const grid = impSplit(text);
+  /* Gemini の返事をコードの枠ごと写すと、``` の行が付いてくる（→ gemini.js） */
+  const grid = impSplit(String(text || "").split("\n")
+    .filter(x => !/^\s*```/.test(x.replace(/\t/g, ""))).join("\n"));
   if(grid.length < 2)
     return {warn:"<b>見出しと、少なくとも1行が要ります。</b>"
           + "雛形を見出しの行ごとコピーして貼ってください。"};

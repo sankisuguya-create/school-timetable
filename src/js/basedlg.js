@@ -520,7 +520,8 @@ function readImp(){
   if(impSrc === "paste"){
     const t = $("impText").value;
     if(!t.trim()){ impRes = {error:"まだ何も貼っていない"}; return drawImp(); }
-    impRes = parseFixed(tsvGrid(t));
+    /* Gemini の返事（1行1クラス・1週）なら、その形で読む（→ gemini.js） */
+    impRes = parseGeminiBase(t) || parseFixed(tsvGrid(t));
     return drawImp();
   }
   setMsg($("impStat"), "シートを読んで入る…");
