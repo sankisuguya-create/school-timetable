@@ -996,6 +996,8 @@ function wire(){
   for(const b of $("impSrc").querySelectorAll("button"))
     b.onclick = () => setImpSrc(b.dataset.s);
   on("impRead","click", readImp);
+  on("impGemini","click", copyGeminiBase);
+  on("ipGemini","click", copyGeminiEvent);
   on("impCls","change", () => drawImpGrid($("impCls").value));
   on("impGo","click", goImp);
   on("impText","paste", () => setTimeout(readImp, 0));   /* 貼ったらすぐ読む */

@@ -784,7 +784,11 @@
     </div>
     <span class="hint" id="impSrcNote"></span></div>
   <div id="impPasteBox">
-    <textarea id="impText" rows="5" placeholder="ここに表を貼る（Ctrl+V）"></textarea>
+    <!-- Gemini に丸投げする口（js/gemini.js）。表を読み取る仕事を Gemini にさせる -->
+    <div class="row"><button class="btn" id="impGemini">Gemini に頼む文をコピー</button>
+      <span class="hint">Gemini に貼り、固定時間割の PDF を添えて送る。
+        返ってきたデータ（枠の右上のコピー）を下に貼る。</span></div>
+    <textarea id="impText" rows="5" placeholder="ここに表か、Gemini の返事を貼る（Ctrl+V）"></textarea>
   </div>
   <div class="row"><button class="btn" id="impRead">読む</button>
     <span class="hint" id="impStat"></span></div>
@@ -1016,6 +1020,10 @@
   <div id="ipSheetRow" hidden>
     <p class="ipone">行事計画の表を、シート「貼り付け」の左上（A1）へそのまま貼る。</p>
     <button class="btn" id="ipSheetOpen">連携シートを開く</button>
+    <!-- Gemini に丸投げする口（js/gemini.js）。返事は雛形の5列なので、同じ A1 に貼る -->
+    <p class="hint"><button class="btn" id="ipGemini">Gemini に頼む文をコピー</button>
+      表を直すのが手間なら：Gemini に貼り、行事計画の PDF を添えて送る。
+      返ってきたデータ（枠の右上のコピー）を、同じように A1 へ貼る。</p>
     <p class="hint">入るのは「3h」「34h」「AM」「特4h」「◯◯下校」のように、校時が分かる予定だけ。</p></div>
   <!-- 時数表はマス目の表。**貼る先をそのまま見せる**ので、
        スプレッドシートを開かずに済む。塊ごと貼れる（左上のマスを選んで Ctrl+V） -->
@@ -1283,6 +1291,7 @@
 /* @include js/gate.js */
 /* @include js/dialogs.js */
 /* @include js/basedlg.js */
+/* @include js/gemini.js */
 /* @include js/admindlg.js */
 /* @include js/newyear.js */
 /* @include js/renraku.js */
