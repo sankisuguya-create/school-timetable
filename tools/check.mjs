@@ -3410,6 +3410,27 @@ ok("入れたあとで直されたコマは、直したまま", undo1.kept === "
 ok("取り消したら中身の記録は消え、見出しは「取り消し済み」で残る",
    undo1.bodies.join() === "0,0" && undo1.undone, undo1);
 
+/* **前の授業の教科・時数の字・単元の印・詳細を持ち越さない。**
+   持ち越すと、紙は「遠足」なのに時数は算数として数えられる */
+const carry = await p.evaluate(() => {
+  const L = SLOTS.filter(s => s.kind === "lesson").map(s => s.id);
+  const mon = mondayOf(new Date(monday)), sub = SUBJECTS.find(s => s.name === "算数");
+  const g3 = week().grade["3"] || (week().grade["3"] = {});
+  g3[ck(1, L[1])] = {title:"算数", note:"p.32", subject:sub.code, short:"算", u:"u1", by:"x", at:1};
+  const res = impEvWrite([{dt: addDays(mon, 1), slot: L[1], to:{layer:"grade", target:"3"}, title:"遠足"}]);
+  const c = compose("3-1", 1, L[1]);
+  const o = {count: (countSub(c) || {}).name || "", subject: c.subject, short: c.short || "",
+             u: c.u || "", note: c.note};
+  impUndoApply(impUndoPlan_(res.head));
+  const e = g3[ck(1, L[1])];
+  o.back = e.subject === sub.code && e.short === "算" && e.u === "u1" && e.note === "p.32";
+  delete g3[ck(1, L[1])];
+  return o;
+});
+ok("行事を入れたコマは、前の授業の教科で数えない", carry.count !== "算数" && !carry.subject
+   && !carry.short && !carry.u && carry.note === "", carry);
+ok("取り消せば、前の授業の教科・時数の字・単元の印・詳細が戻る", carry.back, carry);
+
 /* **記録は軽く持つ。** 記録の行は全校層にあり、その週を開く全員が毎回読む。
    入れたものは中身でなく指紋だけ。長い題名を入れても記録は伸びない */
 const undo2 = await p.evaluate(() => {

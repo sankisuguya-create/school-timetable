@@ -463,10 +463,16 @@ function impEvWrite(rows){
       const rk = impRecBefore(rec, monday, r.to.layer, r.to.target, d, r.slot, st[key]);
       const e = st[key] || {title:"", note:"", subject:null};
       e.title = escText(r.title);
-      if(r.note) e.note = escText(r.note);
+      /* **前の授業の中身は持ち越さない。** 教科・時数の字（short）・単元の印（u）・
+         詳細が残ると、紙は「遠足」なのに時数は前の教科（算数など）で数えられ、
+         単元も進み、詳細には前の授業のメモ（p.32 など）が残る。
+         取り消せば元に戻る（→ impundo.js） */
+      e.note = r.note ? escText(r.note) : "";
       /* 教科は付けない。**行事は時数に数えない**（数えるものは教科で決まる）。
          行事の教科コードを当てにいくと、名前の似た教科に吸われる */
-      e.subject = e.subject || null;
+      e.subject = null;
+      delete e.short;
+      delete e.u;
       e.by = myEmail();
       e.at = Date.now();
       e.sat = was;
